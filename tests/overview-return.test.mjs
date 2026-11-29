@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, notice, releaseLabel, saved} from './browser.mjs';
+import {fixture, firstFile, notice, releaseLabel, saved, clickInMenu} from './browser.mjs';
 import {recordBlock} from '../web/core.js';
 
 const origin = 'https://ltstripes.github.io/My-day-/';
@@ -40,8 +40,8 @@ async function setup(t, time = '2026-11-27T15:00:00+03:00') {
   await firstFile(page, true);
   const pick = async (id, control, ready) => {
     await page.evaluate(id => { pickTest.id = id; }, id);
-    await page.locator(control).click();
-    await page.locator(ready).waitFor();
+    await clickInMenu(page.locator(control));
+    await page.locator(ready).waitFor({state:'attached'});
   };
   await pick('now','#today-context [data-day-pick]', '#today-context [data-open][href$="=now"]');
   await pick('tasks','#today-tasks [data-day-pick]','#today-tasks [data-open][href$="=tasks"]');

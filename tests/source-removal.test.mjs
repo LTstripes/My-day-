@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, saved, notice} from './browser.mjs';
+import {fixture, firstFile, saved, notice, clickInMenu} from './browser.mjs';
 
 let browser;
 before(async () => { browser = await chromium.launch(); });
@@ -9,7 +9,7 @@ after(async () => { await browser?.close(); });
 
 async function pick(page, id, selector) {
   await page.evaluate(id => { pickTest.id = id; }, id);
-  await page.locator(selector).click();
+  await clickInMenu(page.locator(selector));
 }
 async function selectSource(page, id) {
   await page.locator('#source-manager').evaluate(details => { details.open = true; });

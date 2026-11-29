@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, notice, saved} from './browser.mjs';
+import {fixture, firstFile, notice, saved, showSettings, showOtherFiles} from './browser.mjs';
 
 let browser;
 before(async () => { browser = await chromium.launch(); });
@@ -113,9 +113,11 @@ test('plan-only search drops a delayed result when personal settings are forgott
   const {ctx, open, state} = await fixture(browser, t);
   addPlan(state, 'plan-only', 'Только план.md', '- [ ] Маршрут по тихой бухте.\n');
   const page = await open();
+  await showSettings(page);
   await page.locator('#remember').check();
   await page.locator('#key').fill('AIza' + 'p'.repeat(35));
   await page.locator('#connect').click();
+  await showOtherFiles(page);
   await pickPlan(page, 'plan-only', 'по тихой бухте');
   assert.deepEqual((await saved(page)).fileIds, []);
   await search(page, 'маршрут');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, notice, original, saved} from './browser.mjs';
+import {fixture, firstFile, notice, original, saved, clickInMenu} from './browser.mjs';
 
 let browser;
 before(async () => { browser = await chromium.launch(); });
@@ -230,7 +230,7 @@ test('fresh results show an external change and distinguish an unavailable file 
   const page = await open();
   await firstFile(page);
   await page.evaluate(() => { pickTest.id = 'focus'; });
-  await page.locator('[data-day-pick="Now.md"]').click();
+  await clickInMenu(page.locator('[data-day-pick="Now.md"]'));
   await waitText(page.locator('#today-context'), 'в синем зале');
   await search(page, 'Встреча');
   await waitText(resultFor(page, 'focus'), 'в синем зале');
@@ -242,7 +242,7 @@ test('fresh results show an external change and distinguish an unavailable file 
   await resultFor(page, 'focus').locator('[data-hit]').first().click();
   await waitText(page.locator('#search-detail'), 'в синем зале');
   focus.refusal = {status: 403, reason: 'appNotAuthorizedToFile'};
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await waitText(page.locator('#today-context'), '403');
   assert.equal(await page.locator('#search-detail').isVisible(), false);
   assert(!(await page.locator('#search').textContent()).includes('в синем зале'));

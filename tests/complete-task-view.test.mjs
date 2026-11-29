@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, notice, saved} from './browser.mjs';
+import {fixture, firstFile, notice, saved, clickInMenu} from './browser.mjs';
 
 const live = process.env.MY_DAY_TASK_SMOKE === 'live';
 const published = 'https://ltstripes.github.io/My-day-/';
@@ -18,7 +18,7 @@ after(async () => { await browser?.close(); });
 
 async function pick(page, id, selector) {
   await page.evaluate(fileId => { pickTest.id = fileId; }, id);
-  await page.locator(selector).click();
+  await clickInMenu(page.locator(selector));
 }
 
 async function setup(t, canEdit = true) {
@@ -91,7 +91,7 @@ test('reopen is offered in expanded, editable completed rows and reads back exac
   const same = 'Подготовить рюкзак';
   tasks.text += '<!-- my-day:task:786c81b9-ad3e-48e5-9350-019745c6c072 -->\r\n- [X] ' + same + '\r\n';
   tasks.version++;
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   const summary = card.locator('[data-body] summary');
   await summary.filter({hasText:'Выполнено задач: 2'}).waitFor();
   const button = card.getByRole('button', {name:'Вернуть в дела — ' + same, exact:true});
@@ -123,7 +123,7 @@ test('a lost write reply without any plan can be reconciled by refresh without a
   assert.equal(tasks.text, checked);
   assert.doesNotMatch(await page.locator('#status').textContent(), /отметка подтверждена/i);
   const reads = state.mediaReads.length;
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await card.filter({hasText: 'Выполнено задач: 2'}).waitFor();
   await notice(page, 'Обзор обновлён из Drive.');
   assert.equal(await page.locator('#status').evaluate(el => el.classList.contains('error')), false);
@@ -139,7 +139,7 @@ test('refresh keeps a source failure visible while another Today source loads su
   await pick(page, 'focus', '[data-day-pick="Now.md"]');
   await page.locator('#today-context').filter({hasText: 'Фокус'}).waitFor();
   tasks.refusal = {status: 403, reason: 'appNotAuthorizedToFile'};
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await notice(page, 'Не удалось обновить весь обзор');
   assert.match(await card.textContent(), /403/);
   assert.equal(await page.locator('#status').evaluate(el => el.classList.contains('error')), true);
@@ -170,7 +170,7 @@ test('a read-only source stays readable without an action, including after write
   assert.match(await card.textContent(), /только чтение/i);
   assert.equal(await button.count(), 0);
   tasks.canEdit = true;
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await button.waitFor();
   tasks.canEdit = false;
   await button.click();

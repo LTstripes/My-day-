@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, notice, saved} from './browser.mjs';
+import {fixture, firstFile, notice, saved, clickInMenu} from './browser.mjs';
 import {recordBlock} from '../web/core.js';
 
 let browser;
@@ -64,7 +64,7 @@ test('Today opens the active note queue and filters and advances without Drive I
   const draft = (await saved(page)).draft;
   const before = await driveRequests(page);
 
-  await today.click();
+  await clickInMenu(today);
   assert.equal(await filter.evaluate(element => document.activeElement === element), true);
   assert.equal(await filter.inputValue(), 'all');
   assert.match(await counts.textContent(), /Без ответа: 2 · С ответом: 1 · Неоднозначные: 1/);
@@ -124,7 +124,7 @@ test('a reply arriving on return stays visible for the selected thought and upda
     recordBlock(older), recordBlock(answered), answer(answered, answerText));
   await page.locator('#thought').fill(draftText);
   const draft = (await saved(page)).draft;
-  await today.click();
+  await clickInMenu(today);
   await filter.selectOption('missing');
   assert.deepEqual(await recordValues(record), [older.op]);
   await record.selectOption(older.op);
@@ -172,7 +172,7 @@ test('selecting a same-named empty note shows only its own assistant queue', asy
   await page.evaluate(() => { pickTest.id = 'fixture-b'; });
   await page.locator('#pick').click();
   await page.locator('#file').filter({hasText: 'fixture-b'}).waitFor();
-  await today.click();
+  await clickInMenu(today);
   await empty.filter({hasText: 'Здесь пока нет мыслей, которые можно выбрать для разбора.'}).waitFor();
   assert.match(await counts.textContent(), /Без ответа: 0 · С ответом: 0 · Неоднозначные: 0/);
   assert.deepEqual(await recordValues(record), []);

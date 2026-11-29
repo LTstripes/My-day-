@@ -4,10 +4,10 @@ import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from '.
 import {initReturnLink} from './return-link.js?v=0.20.0';
 import {initNoteReader} from './note-reader.js?v=0.28.0';
 import {saveAttention, saveView} from './save-view.js?v=0.18.0';
-import {attentionDate, initAttention} from './attention.js?v=0.28.0';
+import {attentionDate, initAttention} from './attention.js?v=0.30.0';
 import {addTask, completeTask, reopenTask} from './complete-task.js?v=0.23.0';
 import {firstPlanAction, insertTask} from './today.js?v=0.16.0';
-import {clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.28.0';
+import {clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.30.0';
 import {initTaskEntry} from './task-entry.js?v=0.27.0';
 import {initNoteSearch} from './search-view.js?v=0.26.0';
 import {buildHandoffHistory} from './handoff.js?v=0.15.0';
@@ -23,12 +23,17 @@ const compactScreen = window.matchMedia('(max-width: 680px)');
 $('page-menu').open = !compactScreen.matches;
 compactScreen.addEventListener('change', event => { $('page-menu').open = !event.matches; });
 $('page-menu').addEventListener('click', event => {
-  if (compactScreen.matches && event.target.closest('a')) $('page-menu').open = false;
+  const link = event.target.closest('a');
+  if (!link) return;
+  if (compactScreen.matches) $('page-menu').open = false;
+  if (link.hash === '#connection') showFirstSettings(true);
+  else if (firstVisit()) showWorkspace();
 });
 
 let device = newDevice(), personal = false, stored = null, legacy = null, storageFault = false;
 let client = null, session = null, expiryTimer, pickerReady = false, pickerWindow = null, awaitingLogin = false, busy = false;
 let promptNext = null, hasConnected = false, readAt = '', refreshAfterBusy = false;
+let browseAll = false, startRoute = null;
 let handoff = null, networkChanged = false;
 let taskPhraseSource = null;
 let returnCheck = null;
@@ -76,6 +81,59 @@ function status(message, error = false) {
   $('status').textContent = message;
   $('status').classList.toggle('error', error);
 }
+function firstVisit() {
+  return !browseAll && !device.fileIds.length && !device.plan && !device.plans?.length &&
+    !device.notes?.length && !device.draft && !device.taskDraft && !legacy && !storageFault;
+}
+function showFirstSettings(show) {
+  document.body.classList.toggle('show-setup', show);
+  $('welcome-settings').setAttribute('aria-expanded', String(show));
+}
+function showWorkspace() {
+  browseAll = true;
+  startRoute = null;
+  controls();
+}
+function updateWelcome(connected, locked) {
+  const first = firstVisit();
+  document.body.classList.toggle('first-visit', first);
+  $('welcome').hidden = !first;
+  $('welcome-choices').hidden = !connected;
+  $('welcome-tasks').disabled = $('welcome-thought').disabled = locked || !pickerReady;
+  $('welcome-continue').hidden = !startRoute || !connected;
+  $('welcome-continue').disabled = locked || !pickerReady;
+}
+$('welcome-settings').onclick = () => {
+  const show = !document.body.classList.contains('show-setup');
+  showFirstSettings(show);
+  if (show) $('remember').focus();
+};
+$('welcome-other').onclick = () => {
+  showWorkspace();
+  $('reader-pick').focus();
+};
+function startWith(route) {
+  startRoute = route;
+  if (route === 'thought') chooseFile(INBOX);
+  else chooseFile(TASKS, 'start-list');
+}
+$('welcome-thought').onclick = () => startWith('thought');
+$('welcome-tasks').onclick = () => startWith('tasks');
+$('welcome-continue').onclick = () => { if (startRoute) startWith(startRoute); };
+$('today-tools').addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    $('today-tools').open = false;
+    $('today-tools').querySelector('summary').focus();
+  }
+});
+$('today-tools').addEventListener('click', event => {
+  if (!event.target.closest('button')) return;
+  $('today-tools').open = false;
+  if (event.target.id === 'today-refresh') $('today-tools').querySelector('summary').focus();
+});
+document.addEventListener('click', event => {
+  if ($('today-tools').open && !$('today-tools').contains(event.target)) $('today-tools').open = false;
+});
 function storageWarning(message = '') {
   storageFault = Boolean(message);
   $('storage-warning').textContent = message;
@@ -706,6 +764,7 @@ function controls() {
   const locked = Boolean(busy || awaitingLogin || pickerWindow || resuming);
   const editingLocked = locked && !['search', 'return', 'plan', 'reader', 'overview'].includes(busy);
   const connected = Boolean(session && Date.now() < session.until);
+  updateWelcome(connected, locked);
   const draft = device.draft;
   const canWrite = writableNote(device.noteNames[device.activeId]);
   $('today-handoff').disabled = $('handoff-filter').disabled = locked || !connected || !handoff;
@@ -728,6 +787,8 @@ function controls() {
   setTaskActionsEnabled(canSendTask);
   const taskFile = taskSource();
   taskEntry.update(taskFile, device.taskDraft, editingLocked, canSendTask);
+  $('today-new-task').hidden = Boolean(device.taskDraft);
+  $('today-new-task').disabled = !canSendTask || (taskFile ? !taskFile.canEdit : !pickerReady);
   updateTaskPhraseControls(taskFile, canSendTask);
   $('search-draft').hidden = !draft;
   $('search-draft').disabled = editingLocked;
@@ -752,7 +813,14 @@ function controls() {
   $('plan-refresh').disabled = locked || !connected || !device.plan || !navigator.onLine;
   $('plan-select').disabled = $('plan-refresh').disabled;
   $('plan-pin').disabled = locked || !connected || (device.pinnedPlanId !== device.plan?.id && !planCards.get(device.plan?.id)?.fresh);
-  for (const button of document.querySelectorAll('[data-day-pick]')) button.disabled = $('pick').disabled;
+  for (const button of document.querySelectorAll('[data-day-pick]')) {
+    button.disabled = $('pick').disabled;
+    const menu = button.closest('.source-menu');
+    const hasSource = Boolean(preferredFile(device, button.dataset.dayPick));
+    if (menu.open && hasSource && !menu.hasAttribute('data-selected')) menu.open = false;
+    if (!hasSource) menu.open = true;
+    menu.toggleAttribute('data-selected', hasSource);
+  }
   $('today-refresh').disabled = locked || !connected || !navigator.onLine || !hasOverviewSources();
   $('today-capture').disabled = locked || (!draft && (!connected || (!captureId() && !pickerReady)));
   $('today-capture').textContent = draft ? 'К черновику' : 'Записать мысль';
@@ -773,6 +841,7 @@ function controls() {
 }
 
 function endSession() {
+  startRoute = null;
   receipts.remove();
   if (pickerWindow) { pickerWindow.setVisible(false); pickerWindow = null; }
   session?.abort.abort();
@@ -1043,6 +1112,10 @@ function startSession(token, until) {
   expiryTimer = setTimeout(expire, until - Date.now());
   controls();
   if (device.activeId || device.plan || device.readerId) run(readOnConnect, device.activeId ? 'drive' : 'plan');
+  else if (firstVisit()) {
+    status('Google Drive подключён.');
+    $('welcome-title').focus();
+  }
   else if (validPickerKey($('key').value.trim())) {
     status('Google Drive подключён. Нажми «Выбрать файл», чтобы открыть заметку.');
     if (pickerReady) $('pick').focus();
@@ -1076,6 +1149,8 @@ function initAuth() {
 function pickerFailed() {
   $('picker-error').textContent = 'Picker не загрузился. Для выбора нового файла проверь интернет и обнови страницу.';
   $('picker-error').hidden = false;
+  $('welcome-picker-error').textContent = $('picker-error').textContent;
+  $('welcome-picker-error').hidden = false;
 }
 $('connect').onclick = () => {
   if (session && Date.now() >= session.until) expire();
@@ -1089,6 +1164,8 @@ $('connect').onclick = () => {
   catch (error) { awaitingLogin = false; fail(error); controls(); }
 };
 function resetTab() {
+  browseAll = false;
+  showFirstSettings(false);
   readerReturn.clear();
   awaitingLogin = false;
   endSession();
@@ -1178,11 +1255,15 @@ function chooseFile(expectedName, purpose = 'note') {
   if (!session || !pickerReady || busy || awaitingLogin || pickerWindow) return;
   if (Date.now() >= session.until) { expire(); return; }
   if (!validPickerKey($('key').value.trim()) || !validProject($('project').value.trim())) {
+    showFirstSettings(true);
     $('setup').open = true;
-    status('Для выбора файла введи ограниченный ключ Google Picker (AIza…) и числовой номер проекта.', true);
+    status(startRoute ? 'Введи ключ Google Picker и номер проекта, затем нажми «Продолжить выбор файла».' :
+      'Для выбора файла введи ограниченный ключ Google Picker (AIza…) и числовой номер проекта.', true);
+    controls();
     $(validPickerKey($('key').value.trim()) ? 'project' : 'key').focus();
     return;
   }
+  startRoute = null;
   try {
     const current = session;
     const view = new google.picker.DocsView(google.picker.ViewId.DOCS).setIncludeFolders(true)
@@ -1240,6 +1321,10 @@ function chooseFile(expectedName, purpose = 'note') {
           return true;
         }).then(selected => {
           if (selected && expectedName === INBOX && session === current && device.activeId === id && readAt) openTodayCapture();
+          if (selected && expectedName === TASKS && session === current && preferredFile(device, TASKS) === id) {
+            if (purpose === 'new-task' && taskSource()?.canEdit) taskEntry.focusDraft();
+            else if (purpose === 'start-list' || purpose === 'new-task') $('today-tasks').querySelector('h3').focus();
+          }
         });
       }).build();
     controls();
@@ -1630,6 +1715,14 @@ $('today-capture-close').onclick = () => {
   placeCapture(false);
   $('today-capture').focus();
 };
+$('today-new-task').onclick = async () => {
+  if (taskSource()?.canEdit) { taskEntry.focusDraft(); return; }
+  const id = preferredFile(device, TASKS);
+  if (!id) { chooseFile(TASKS, 'new-task'); return; }
+  const current = session;
+  await run(() => refreshFiles([id]), 'overview');
+  if (session === current && taskSource()?.fileId === id && taskSource().canEdit) taskEntry.focusDraft();
+};
 $('library-capture-back').onclick = () => {
   placeCapture(false);
   focusDraft();
@@ -1837,6 +1930,8 @@ window.addEventListener('online', () => {
 });
 
 restore();
+if (location.hash === '#connection') showFirstSettings(true);
+else if (['#plans', '#search', '#library', '#note-reader'].includes(location.hash)) browseAll = true;
 listPlans();
 if (personal) prepareReload();
 const epoch = device.connectionEpoch;

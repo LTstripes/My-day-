@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, notice, releaseLabel, saved} from './browser.mjs';
+import {fixture, firstFile, notice, releaseLabel, saved, clickInMenu} from './browser.mjs';
 
 const live = process.env.MY_DAY_TASK_DRAFT_SHORTCUT_SMOKE === 'live';
 const published = 'https://ltstripes.github.io/My-day-/';
@@ -26,9 +26,9 @@ async function setup(t) {
   await firstFile(page, true);
   await page.locator('#thought').fill(thoughtText);
   await page.evaluate(id => { pickTest.id = id; }, fileId);
-  await page.locator('[data-day-pick="To Do now.md"]').click();
+  await clickInMenu(page.locator('[data-day-pick="To Do now.md"]'));
   await page.locator('#today-tasks li').filter({hasText: 'Посмотреть расписание'}).waitFor();
-  await page.locator('#today-refresh:enabled').waitFor();
+  await page.locator('#today-refresh:enabled').waitFor({state:'attached'});
   return {page, state};
 }
 

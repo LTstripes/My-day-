@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, notice, saved} from './browser.mjs';
+import {fixture, firstFile, notice, saved, clickInMenu, showSettings, showOtherFiles} from './browser.mjs';
 
 let browser;
 before(async () => { browser = await chromium.launch(); });
@@ -26,7 +26,7 @@ function addPlan(state, id, name, text) {
 
 async function pick(page, id, selector = '#plan-pick') {
   await page.evaluate(fileId => { pickTest.id = fileId; pickTest.query = null; }, id);
-  await page.locator(selector).click();
+  await clickInMenu(page.locator(selector));
 }
 
 async function action(page, text) {
@@ -221,8 +221,10 @@ test('a plan-only selection restores its ID after opt-in and does not persist in
   const trip = addPlan(state, 'trip-plan', 'Поездка.md', '- [ ] Проверить гостиницу');
   let page = await open();
   assert.equal(await page.locator('#remember').isChecked(), false);
+  await showSettings(page);
   await page.locator('#key').fill('AIza' + 'p'.repeat(35));
   await page.locator('#connect').click();
+  await showOtherFiles(page);
   await pick(page, 'trip-plan');
   await action(page, 'Проверить гостиницу');
   assert.equal(await saved(page), null);
@@ -230,9 +232,11 @@ test('a plan-only selection restores its ID after opt-in and does not persist in
   await assertNoPlanText(page, 'Проверить гостиницу', 'Поездка.md');
   assert.equal(await page.locator('#plan-link').isVisible(), false);
 
+  await showSettings(page);
   await page.locator('#remember').check();
   await page.locator('#key').fill('AIza' + 'p'.repeat(35));
   await page.locator('#connect').click();
+  await showOtherFiles(page);
   await pick(page, 'trip-plan');
   await action(page, 'Проверить гостиницу');
   const device = await saved(page);

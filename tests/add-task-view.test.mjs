@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, releaseLabel, saved} from './browser.mjs';
+import {fixture, firstFile, releaseLabel, saved, clickInMenu} from './browser.mjs';
 
 const live = process.env.MY_DAY_ADD_TASK_SMOKE === 'live';
 const published = 'https://ltstripes.github.io/My-day-/';
@@ -27,7 +27,7 @@ async function setup(t, text, personal = true) {
   await firstFile(page, personal);
   await page.locator('#thought').fill(inboxText);
   await page.evaluate(id => { pickTest.id = id; }, fileId);
-  await page.locator('[data-day-pick="To Do now.md"]').click();
+  await clickInMenu(page.locator('[data-day-pick="To Do now.md"]'));
   const field = page.locator('#task-text');
   const entry = page.locator('#task-entry');
   await entry.waitFor();
@@ -158,7 +158,7 @@ test('selecting another task file folds the empty form and clears the previous c
   await status.filter({hasText:'подтверждено чтением'}).waitFor();
   state.files.set('new-list', {name:'To Do now.md', text:'- Второй список\n', version:1});
   await page.evaluate(() => { pickTest.id = 'new-list'; });
-  await page.locator('[data-day-pick="To Do now.md"]').click();
+  await clickInMenu(page.locator('[data-day-pick="To Do now.md"]'));
   await page.locator('#today-tasks li').filter({hasText:'Второй список'}).waitFor();
   assert.equal(await field.isVisible(), false);
   assert.equal(await status.textContent(), '');
@@ -170,7 +170,7 @@ test('a task draft stays bound to its original file even when a namesake is pick
   const other = {name: 'To Do now.md', text: '- Второй список\n', version: 1};
   state.files.set('another-list', other);
   await page.evaluate(() => { pickTest.id = 'another-list'; });
-  await page.locator('[data-day-pick="To Do now.md"]').click();
+  await clickInMenu(page.locator('[data-day-pick="To Do now.md"]'));
   await page.locator('#status').filter({hasText: 'привязан к прежнему списку'}).waitFor();
   await page.locator('#source-manager').evaluate(details => { details.open = true; });
   await page.locator('#source-select').selectOption(fileId);

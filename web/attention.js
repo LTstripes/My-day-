@@ -54,10 +54,10 @@ export function initAttention(panel, onOpen) {
   function actionButton(id, label, reschedule = false) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'secondary';
+    button.className = reschedule ? 'quiet-button' : 'quiet-button attention-name';
     button.dataset[reschedule ? 'rescheduleId' : 'fileId'] = id;
     button.textContent = label;
-    button.setAttribute('aria-label', label + ': ' + sources.get(id));
+    if (reschedule) button.setAttribute('aria-label', label + ': ' + sources.get(id));
     button.onclick = () => onOpen(id, reschedule);
     return button;
   }
@@ -84,11 +84,14 @@ export function initAttention(panel, onOpen) {
     const visible = selected ? rows.filter(row => row.status === selected) : rows;
     empty.hidden = !rows.length || visible.length > 0;
     empty.textContent = empty.hidden ? '' : 'Среди прочитанных заметок нет сроков в группе «' + selected + '».';
+    const counts = new Map();
+    for (const name of sources.values()) counts.set(name, (counts.get(name) ?? 0) + 1);
     for (const {id, date, status} of visible) {
       const item = document.createElement('li');
       const link = document.createElement('a'), time = document.createElement('time');
       const name = sources.get(id);
-      link.textContent = name;
+      const title = counts.get(name) > 1 ? name + ' · ' + id : name;
+      link.textContent = 'В Drive ↗';
       link.setAttribute('aria-label', 'Открыть в Drive: ' + name);
       link.href = 'https://drive.google.com/open?id=' + encodeURIComponent(id);
       link.target = '_blank';
@@ -97,11 +100,11 @@ export function initAttention(panel, onOpen) {
       time.textContent = date.day ? dayFormat.format(new Date(date.day + 'T00:00:00Z')) :
         new Date(date.instant).toLocaleString('ru-RU', {day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit',
           minute: '2-digit', second: '2-digit', timeZoneName: 'short'});
-      item.append(status + ' · ', time, ' · ', link);
-      if (onOpen) {
-        item.append(' ', actionButton(id, 'Открыть в заметках'));
-        if (date.canEdit) item.append(' ', actionButton(id, 'Перенести', true));
-      }
+      const due = document.createElement('span');
+      due.className = 'attention-date';
+      due.append(status + ' · ', time);
+      item.append(onOpen ? actionButton(id, title) : title, due, link);
+      if (onOpen && date.canEdit) item.append(actionButton(id, 'Перенести', true));
       list.append(item);
     }
     const messages = [];

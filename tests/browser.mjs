@@ -137,10 +137,23 @@ export async function fixture(browser, t, contextOptions = {}, liveWorker = fals
 }
 export const notice = (page, text) => page.locator('#status').filter({hasText: text}).waitFor();
 export const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('my-day-device-v1')));
+export async function showSettings(page) {
+  if (!(await page.locator('#remember').isVisible())) await page.locator('#welcome-settings').click();
+}
+export async function showOtherFiles(page) {
+  if (await page.locator('#welcome-other').isVisible()) await page.locator('#welcome-other').click();
+}
+export async function clickInMenu(control) {
+  const disclosure = control.locator('xpath=ancestor::details[not(@open)]/summary');
+  if (await disclosure.count()) await disclosure.first().click();
+  await control.click();
+}
 export async function firstFile(page, personal = false) {
+  await showSettings(page);
   if (personal) await page.locator('#remember').check();
   await page.locator('#key').fill(key);
   await page.locator('#connect').click();
+  await showOtherFiles(page);
   await page.locator('#pick').click();
   await notice(page, 'прочитан из Drive');
   const settings = await page.evaluate(() => [pickTest.key, pickTest.project, pickTest.origin, pickTest.token]);
