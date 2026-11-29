@@ -28,7 +28,7 @@ function scanRecords(content) {
   let lineStart = content.startsWith('\uFEFF') ? 1 : 0;
   const lines = content.slice(lineStart).split(/\r\n?|\n/);
   let frontmatter = /^---[ \t]*$/.test(lines[0]);
-  let fence = '', commentDepth = 0, pending = null, latest = null;
+  let fence = '', commentDepth = 0, pending = null, latest = null, sourceBody = null;
   let fenceSource = null, fenceRange = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -75,6 +75,8 @@ function scanRecords(content) {
     }
     const match = !commentDepth && markerCandidate.exec(line);
     if (match) {
+      if (sourceBody) sourceBody.end = start;
+      sourceBody = null;
       const [, assistant, op] = match;
       const key = op?.toLowerCase();
       const entries = assistant ? answers : sources;
@@ -84,6 +86,9 @@ function scanRecords(content) {
       if (!assistant) latest = exact ? op : null;
       if (op) {
         pending = exact && !entries.has(key) ? {op, assistant: Boolean(assistant), line: i, text: ''} : null;
+        if (pending && !assistant) {
+          pending.body = sourceBody = {start:lineStart, end:content.length};
+        }
         entries.set(key, pending);
       }
       if (exact) continue;
@@ -134,6 +139,9 @@ export function buildHandoffHistory(fileId, name, content, confirmedOp = null) {
       result: saved ? snippet(answer.text, 600) : null,
       // Anchor the reader on the recognized body line in the original note.
       sourceRange: source.range, answerRange: saved ? answer.range : null,
+      // An old record has an opening marker only. A multi-line excerpt needs
+      // an explicit phrase selection before any of it can become a task.
+      get thoughtText() { return content.slice(source.body.start, source.body.end).trim().replace(/\r\n?/g, '\n'); },
       get command() { return resultState === 'ambiguous' ? null : commandFor(fileId, op); }
     });
     if (op === latest) defaultOp = op;

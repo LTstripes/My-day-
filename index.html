@@ -196,7 +196,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
     </article>
     </div>
   </div>
-  <div data-receipt="thought" hidden><p class="meta" role="status"></p><button type="button" class="secondary" aria-controls="receipt-detail">Открыть запись</button></div>
+  <div data-receipt="thought" hidden><p class="meta" role="status"></p><button type="button" class="secondary" aria-controls="receipt-detail">Открыть запись</button> <button type="button" class="secondary" data-thought-task aria-controls="task-entry thought-task-choice">В дело</button></div>
 </section>
 <section id="plans" aria-labelledby="plans-title">
   <div class="source-head"><h2 id="plans-title">Планы</h2><span id="plan-source" class="meta muted"></span></div>
@@ -308,7 +308,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
 </section>
 <div id="notes" class="grid">
   <button id="library-capture-back" class="secondary" type="button" hidden>Вернуть редактор в «Мои заметки»</button>
-  <section id="capture"><h2>Добавить мысль</h2><label id="target" for="thought">Текст мысли</label><textarea id="thought" autocomplete="off" maxlength="3000" disabled></textarea><div class="actions"><button id="save" disabled>Добавить в Drive</button><button id="discard" class="secondary" disabled>Очистить черновик</button></div><p id="draft" class="muted meta">Черновика нет.</p><div data-receipt="thought" hidden><p class="meta" role="status"></p><button type="button" class="secondary" aria-controls="receipt-detail">Открыть запись</button></div></section>
+  <section id="capture"><h2>Добавить мысль</h2><label id="target" for="thought">Текст мысли</label><textarea id="thought" autocomplete="off" maxlength="3000" disabled></textarea><div class="actions"><button id="save" disabled>Добавить в Drive</button><button id="discard" class="secondary" disabled>Очистить черновик</button></div><p id="draft" class="muted meta">Черновика нет.</p><div data-receipt="thought" hidden><p class="meta" role="status"></p><button type="button" class="secondary" aria-controls="receipt-detail">Открыть запись</button> <button type="button" class="secondary" data-thought-task aria-controls="task-entry thought-task-choice">В дело</button></div></section>
   <section><h2 id="preview-title">Содержимое файла</h2><p id="fresh" class="muted meta">Файл ещё не прочитан.</p>
     <pre id="preview" aria-labelledby="preview-title">Здесь появится текст из Drive.</pre>
     <button id="handoff-back" class="secondary" type="button" aria-controls="handoff-queue" hidden>К очереди мыслей</button>
@@ -336,8 +336,17 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
     </div>
     <div class="actions">
       <button id="handoff-show-source" class="secondary" type="button" aria-controls="preview" hidden>Открыть мысль в заметке</button>
+      <button id="handoff-thought-task" class="secondary" type="button" data-thought-task aria-controls="task-entry thought-task-choice" hidden>В дело</button>
       <button id="handoff-show-answer" class="secondary" type="button" aria-controls="preview" hidden>Открыть ответ в заметке</button>
       <button id="handoff-open" class="secondary" aria-expanded="false" aria-controls="handoff-details">Разобрать последнюю запись</button>
+    </div>
+    <div id="thought-task-choice" hidden>
+      <div id="thought-task-field" hidden><label for="thought-task-text">Выбери фразу из мысли</label>
+        <textarea id="thought-task-text" rows="5" readonly aria-describedby="thought-task-state"></textarea>
+        <button id="thought-task-apply" type="button" class="secondary">В черновик дела</button>
+      </div>
+      <p id="thought-task-state" class="meta" role="status"></p>
+      <button id="thought-task-close" type="button" class="secondary">Закрыть</button>
     </div>
     <details id="handoff-task-phrase" hidden>
       <summary>Выбрать фразу для дела</summary>

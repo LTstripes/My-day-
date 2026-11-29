@@ -1,5 +1,5 @@
 import {readableNote} from './core.js?v=0.14.0';
-import {buildHandoffHistory} from './handoff.js?v=0.15.0';
+import {buildHandoffHistory} from './handoff.js?v=0.30.0';
 import {taskRecord} from './today.js?v=0.20.0';
 import {initReturnLink} from './return-link.js?v=0.20.0';
 
@@ -88,10 +88,12 @@ export function initReceipts(read) {
   }
   return {
     remove,
+    thought: () => last.get('thought'),
     enable(enabled) { for (const slot of slots) slot.querySelector('button').disabled = !enabled; },
     confirm(kind, file, draft, cleaned) {
       if (viewing && last.get(kind) === viewing.receipt) close();
       const receipt = {fileId:file.meta.id, name:file.meta.name, op:draft.op};
+      if (kind === 'thought') Object.assign(receipt, {kind:'receipt', text:draft.text});
       last.set(kind, receipt);
       const text = draft.text.trim().replace(/\s+/g, ' ');
       const snippet = text.length <= 80 ? text : text.slice(0, 79).replace(/[\uD800-\uDBFF]$/, '') + '…';

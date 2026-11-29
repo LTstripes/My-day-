@@ -131,7 +131,7 @@ test('collapsed Today keeps the confirmed thought visible, and reloading keeps o
   await page.locator('#thought').fill('Новый черновик');
   await page.locator('#today-capture-close').click();
   assert.equal(await receipt.isVisible(), true);
-  await receipt.locator('button').click();
+  await receipt.getByRole('button', {name:'Открыть запись'}).click();
   await page.locator('#receipt-detail mark').waitFor();
   assert.equal((await saved(page)).draft.text, 'Новый черновик');
   await page.reload();

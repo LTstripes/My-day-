@@ -88,3 +88,76 @@ export function initTaskEntry({edit, discard, submit, changed}) {
   }
   return {update, message, focusDraft};
 }
+
+export function initThoughtTransfer({sourceFor, blocked, move, focusDraft}) {
+  const byId = id => document.getElementById(id);
+  const panel = byId('thought-task-choice'), field = byId('thought-task-field');
+  const input = byId('thought-task-text'), apply = byId('thought-task-apply'), state = byId('thought-task-state');
+  const buttons = [...document.querySelectorAll('[data-thought-task]')];
+  let source = null, origin = null;
+  function close() {
+    source = null;
+    origin = null;
+    input.value = state.textContent = '';
+    field.hidden = panel.hidden = true;
+  }
+  function stillCurrent() {
+    const fresh = origin && sourceFor(origin);
+    return source && fresh && fresh.fileId === source.fileId && fresh.op === source.op && fresh.text === source.text;
+  }
+  async function transfer(text) {
+    const original = source;
+    if (!stillCurrent() || blocked()) return;
+    const selected = () => original === source && stillCurrent();
+    const feedback = (message, stale = false) => {
+      if (original !== source) return;
+      state.textContent = message;
+      if (stale) { source = null; input.value = ''; field.hidden = true; }
+    };
+    if (await move(source, text, selected, feedback)) {
+      close();
+      focusDraft();
+    }
+  }
+  byId('thought-task-close').onclick = () => {
+    const button = origin;
+    close();
+    button?.focus();
+  };
+  for (const button of buttons) button.onclick = () => {
+    close();
+    source = sourceFor(button);
+    if (!source) return;
+    origin = button;
+    (button.closest('[data-receipt]') ?? button.closest('.actions')).after(panel);
+    panel.hidden = false;
+    const reason = blocked();
+    if (reason) { state.textContent = reason; return; }
+    const text = source.text.trim();
+    if (text.length <= 300 && !/[\x00-\x1f\x7f\u2028\u2029]/.test(text)) { transfer(text); return; }
+    field.hidden = false;
+    input.value = text;
+    state.textContent = 'Выдели фразу до 300 символов. Переносы строк в деле станут пробелами.';
+    input.focus();
+  };
+  apply.onclick = () => {
+    const text = input.value.slice(input.selectionStart, input.selectionEnd).replace(/\s+/g, ' ').trim();
+    if (!text || text.length > 300 || /[\x00-\x1f\x7f]/.test(text)) {
+      state.textContent = 'Выдели фразу до 300 символов.';
+      input.focus();
+      return;
+    }
+    transfer(text);
+  };
+  return {update(connected, enabled) {
+    for (const button of buttons) button.disabled = !enabled;
+    if (!connected) { if (!panel.hidden) close(); return; }
+    apply.disabled = !enabled || Boolean(blocked());
+    if (source && !stillCurrent()) {
+      source = null;
+      input.value = '';
+      field.hidden = true;
+      state.textContent = 'Выбранная мысль изменилась. Открой её снова.';
+    }
+  }};
+}

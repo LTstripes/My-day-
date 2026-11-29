@@ -6,12 +6,12 @@ import {initNoteReader} from './note-reader.js?v=0.28.0';
 import {saveAttention, saveView} from './save-view.js?v=0.18.0';
 import {attentionDate, initAttention} from './attention.js?v=0.30.0';
 import {addTask, completeTask, reopenTask} from './complete-task.js?v=0.23.0';
-import {firstPlanAction, insertTask} from './today.js?v=0.16.0';
+import {firstPlanAction, insertTask} from './today.js?v=0.30.0';
 import {clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.30.0';
-import {initTaskEntry} from './task-entry.js?v=0.27.0';
+import {initTaskEntry, initThoughtTransfer} from './task-entry.js?v=0.30.0';
 import {initNoteSearch} from './search-view.js?v=0.26.0';
-import {buildHandoffHistory} from './handoff.js?v=0.15.0';
-import {initReceipts, markRecord} from './receipts.js?v=0.20.0';
+import {buildHandoffHistory} from './handoff.js?v=0.30.0';
+import {initReceipts, markRecord} from './receipts.js?v=0.30.0';
 import {leaveForReload, prepareReload, resumeReload} from './reload.js?v=0.6.1';
 
 const CLIENT = '327713401108-rdi4uv2duskfvn8d368i2ui56uhqsulo.apps.googleusercontent.com';
@@ -52,6 +52,14 @@ const deniedFileReads = new Set();
 let readOnlyCaptureId = null;
 const taskEntry = initTaskEntry({edit: editTaskDraft, discard: discardTaskDraft, submit: submitTask, changed: controls});
 const receipts = initReceipts(readReceipt);
+const thoughtTransfer = initThoughtTransfer({
+  sourceFor: button => {
+    if (button.id !== 'handoff-thought-task') return receipts.thought();
+    const record = handoff?.record;
+    return record && {kind:'thought', fileId:handoff.fileId, name:device.noteNames[handoff.fileId], op:record.op, text:record.thoughtText};
+  },
+  blocked: () => taskDraftBlocker(taskSource()), move: copyToTaskDraft, focusDraft: taskEntry.focusDraft
+});
 onTaskSourceChange(controls);
 const search = initNoteSearch({
   openInReader: openSearchReader,
@@ -252,6 +260,7 @@ function selectHandoffRecord(keepDetails = false) {
   if (!keepDetails) closeHandoffDetails();
   const state = record?.resultState;
   $('handoff-show-source').hidden = !record?.sourceRange;
+  $('handoff-thought-task').hidden = !record?.sourceRange;
   $('handoff-show-answer').hidden = state !== 'saved' || !record.answerRange;
   $('handoff-result').textContent = record?.result ?? '';
   $('handoff-result').hidden = !record?.result;
@@ -300,11 +309,14 @@ function syncTaskPhrase(record) {
   $('handoff-task-answer').setSelectionRange(0, 0);
   $('handoff-task-state').textContent = '';
 }
-function updateTaskPhraseControls(taskFile, canSend) {
-  const reason = device.taskDraft ? 'Сначала закончи текущий черновик дела.' :
+function taskDraftBlocker(taskFile) {
+  return device.taskDraft ? 'Сначала закончи текущий черновик дела.' :
     !preferredFile(device, TASKS) ? 'Выбери свой список в карточке «Дела на сегодня».' :
     !taskFile ? 'Обнови список дел, чтобы проверить доступ.' :
     !taskFile.canEdit ? 'Для добавления дела нужен доступ на редактирование.' : '';
+}
+function updateTaskPhraseControls(taskFile, canSend) {
+  const reason = taskDraftBlocker(taskFile);
   $('handoff-task-draft').disabled = Boolean(!taskPhraseSource || !canSend || reason);
   $('handoff-task-hint').textContent = reason || 'Выдели фразу в ответе. Её можно поправить перед добавлением.';
 }
@@ -317,54 +329,69 @@ $('handoff-task-draft').onclick = async () => {
     answer.focus();
     return;
   }
-  const source = taskPhraseSource, current = session;
+  const answerSource = taskPhraseSource;
+  const source = {...answerSource, name:device.noteNames[answerSource.fileId], kind:'answer'};
+  if (await copyToTaskDraft(source, text, () => taskPhraseSource === answerSource, message => { state.textContent = message; })) {
+    taskEntry.focusDraft();
+  }
+};
+async function copyToTaskDraft(source, text, selected, feedback) {
+  const current = session;
   const fileId = taskSource()?.fileId;
-  const stillSelected = () => session === current && Date.now() < current.until && !storageFault &&
-    navigator.onLine && !networkChanged && taskPhraseSource === source && !device.taskDraft &&
-    preferredFile(device, TASKS) === fileId;
+  if (!current || !fileId || taskDraftBlocker(taskSource())) return;
+  const answer = source.kind === 'answer';
+  const stillSelected = () => current === session && Date.now() < current.until && !storageFault &&
+    navigator.onLine && !networkChanged && selected() && !device.taskDraft &&
+    device.noteNames[source.fileId] === source.name && preferredFile(device, TASKS) === fileId;
   const saved = await run(async () => {
-    state.textContent = 'Сверяем ответ и список дел с Drive…';
+    feedback(answer ? 'Сверяем ответ и список дел с Drive…' : 'Сверяем мысль и список дел с Drive…');
     const read = sessionRequest(current);
+    const checked = (id, promise) => promise.catch(error => {
+      if (current === session && error.access) applyReadError(id, error, true);
+      throw error;
+    });
     try {
       const [inbox, tasks] = await Promise.all([
-        markdownSnapshot(source.fileId, read, device.noteNames[source.fileId]),
-        snapshot(fileId, read, TASKS)
+        checked(source.fileId, markdownSnapshot(source.fileId, read, source.name)),
+        checked(fileId, snapshot(fileId, read, TASKS))
       ]);
-      if (!stillSelected()) {
-        if (taskPhraseSource === source) state.textContent = 'Ответ или список дел изменился. Выбери фразу снова.';
-        return;
+      if (!stillSelected()) { feedback('Источник изменился. Выбери текст снова.'); return; }
+      let matches;
+      if (source.kind === 'receipt') matches = recordDelivery(inbox.content, source) === 'delivered';
+      else {
+        const record = buildHandoffHistory(inbox.meta.id, inbox.meta.name, inbox.content).records.find(item => item.op === source.op);
+        matches = (answer ? savedAnswerText(readableNote(inbox.content), record) : record?.thoughtText) === source.text;
       }
-      const record = buildHandoffHistory(inbox.meta.id, inbox.meta.name, inbox.content).records.find(item => item.op === source.op);
-      if (savedAnswerText(readableNote(inbox.content), record) !== source.text) {
-        updateSources(inbox);
-        show(inbox);
-        status('Ответ изменился. Сверь свежий текст и выдели фразу заново.');
-        $('handoff-task-phrase').open = true;
-        state.textContent = 'Ответ изменился. Выдели фразу из новой версии.';
+      if (!matches) {
+        if (device.activeId === source.fileId) { updateSources(inbox); show(inbox); }
+        const message = answer ? 'Ответ изменился. Выдели фразу из новой версии.' :
+          'Мысль изменилась или её запись неоднозначна. Открой свежую запись в заметке.';
+        if (answer) $('handoff-task-phrase').open = true;
+        status(message);
+        feedback(message, true);
         return;
       }
       displayTaskList(tasks);
       if (!tasks.meta.capabilities?.canEdit) {
-        state.textContent = 'Для добавления дела нужен доступ на редактирование.';
+        feedback('Для добавления дела нужен доступ на редактирование.');
         return;
       }
       device.taskDraft = {fileId, text, op: null};
       if (!persist()) {
         delete device.taskDraft;
-        state.textContent = 'Черновик не сохранился. Выделенный текст остался в ответе.';
+        feedback('Черновик не сохранился. Исходный текст остался в заметке.');
         return;
       }
-      state.textContent = '';
-      taskEntry.message('Фраза перенесена в черновик дела. Проверь текст и нажми «Добавить дело».');
+      feedback('');
+      taskEntry.message((answer ? 'Фраза перенесена' : 'Мысль перенесена') +
+        ' в черновик дела. Проверь текст и нажми «Добавить дело».');
       return true;
     } catch (error) {
-      if (!stillSelected()) return;
-      if (error.access === 'expired' || error.access === 'consent') { fail(error); return; }
-      state.textContent = errorMessage(error);
+      if (current === session && selected()) feedback(errorMessage(error));
     }
-  }, 'answer-to-task');
-  if (saved && device.taskDraft?.fileId === fileId) taskEntry.focusDraft();
-};
+  }, 'text-to-task');
+  return saved && device.taskDraft?.fileId === fileId;
+}
 $('handoff-back').onclick = () => {
   if (!handoffAvailable()) return;
   closeHandoffReader();
@@ -790,6 +817,7 @@ function controls() {
   $('today-new-task').hidden = Boolean(device.taskDraft);
   $('today-new-task').disabled = !canSendTask || (taskFile ? !taskFile.canEdit : !pickerReady);
   updateTaskPhraseControls(taskFile, canSendTask);
+  thoughtTransfer.update(connected, canSendTask);
   $('search-draft').hidden = !draft;
   $('search-draft').disabled = editingLocked;
   for (const shortcut of taskDraftShortcuts) {
