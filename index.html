@@ -59,6 +59,7 @@ details{margin:14px 0}summary{cursor:pointer;color:var(--accent);width:fit-conte
 #reader-find > summary, #today-task-find > summary { min-height:44px; padding:9px 0; }
 #today-task-find { margin:4px 0 0; }
 #today-attention-filter { align-self:flex-start; min-height:44px; }
+#today-pinned-notes button { max-width:100%; overflow-wrap:anywhere; text-align:start; }
 #reader-find-results { max-height:45vh; overflow:auto; }
 #reader-find-results pre { max-height:none; overflow:visible; margin:0; }
 #reader-find-results mark { background:#ffe389; color:#231e14; }
@@ -80,9 +81,9 @@ footer { margin-top:20px; font-size:.85rem; }
   #today .day-head button { padding:8px 12px; }
 }
 </style>
-<script type="module" src="./web/app.js?v=0.28.0"></script>
+<script type="module" src="./web/app.js?v=0.29.0"></script>
 </head><body><main>
-<header class="masthead"><div><small>My Day · 0.28.0</small><h1>Мой день</h1></div><details class="page-menu" id="page-menu" open><summary>Разделы</summary><nav aria-label="Разделы страницы"><a href="#plans">Планы</a><a href="#search">Поиск</a><a href="#library">Мои заметки</a><a href="#connection">Подключение</a></nav></details></header>
+<header class="masthead"><div><small>My Day · 0.29.0</small><h1>Мой день</h1></div><details class="page-menu" id="page-menu" open><summary>Разделы</summary><nav aria-label="Разделы страницы"><a href="#plans">Планы</a><a href="#search">Поиск</a><a href="#library">Мои заметки</a><a href="#connection">Подключение</a></nav></details></header>
 <div class="connection-bar"><div id="status" class="status" role="status" aria-live="polite">Загружаем библиотеки Google…</div><button id="connect" disabled>Подключить Google Drive</button></div>
 <section id="today" aria-labelledby="today-title">
   <div class="day-head"><div><p class="day-date muted"><time id="today-date"></time><span class="visually-hidden"> · <span id="today-zone"></span></span></p><h2 id="today-title" tabindex="-1">Сегодня</h2></div>
@@ -124,6 +125,10 @@ footer { margin-top:20px; font-size:.85rem; }
       </select>
       <ul></ul><p role="status" class="meta muted"></p>
       <p id="today-attention-empty" class="meta muted" role="status" hidden></p>
+    </article>
+    <article id="today-pinned-notes" class="day-card" hidden aria-labelledby="today-pinned-title">
+      <div class="source-head"><h3 id="today-pinned-title">Закреплённые заметки</h3></div>
+      <div id="today-note-links" class="actions"></div>
     </article>
     <article id="today-plan" class="day-card" hidden><div class="source-head"><h3>Ближайшее действие по плану</h3><small id="today-plan-source"></small></div>
       <p id="today-plan-action" class="day-body" hidden></p><p id="today-plan-state" class="meta muted source-state" role="status"></p>
@@ -185,6 +190,7 @@ footer { margin-top:20px; font-size:.85rem; }
     </div>
     <div class="actions"><button id="reader-pick" type="button" disabled>Выбрать Markdown</button>
       <button id="reader-back" type="button" class="secondary" hidden>К дню</button>
+      <button id="reader-pin-note" type="button" class="secondary" hidden disabled>Закрепить на «Сегодня»</button>
       <button id="reader-refresh" type="button" class="secondary" hidden>Обновить заметку</button></div>
     <p id="reader-state" class="source-state meta muted" role="status"></p>
     <div id="reader-display" hidden>
