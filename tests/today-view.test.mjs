@@ -122,6 +122,52 @@ test('a new day or login folds the completed list, and a day without tasks has n
   assert.equal(state.patches, 0);
 });
 
+test('yesterday shows only open dated rows, follows local midnight and clears on source change and revocation', async t => {
+  const {open, state} = await fixture(browser, t, {timezoneId:'Europe/Moscow', viewport:{width:360,height:800}});
+  const {tasks} = addSources(state);
+  tasks.text = ['# Список','- [ ] Без даты','## Сегодня','- [ ] Каждый день',
+    '## 2026-12-30','- [ ] Из среды','- [X] Позавчера сделано',
+    '## 2026-12-31','- [ ] Из четверга','- Примечание','## 2027-01-01','- [ ] Первое января'].join('\n');
+  const page = await open();
+  await page.clock.install({time:new Date('2026-12-31T20:58:00Z')});
+  await page.reload();
+  await firstFile(page, true);
+  const selectTasks = pickerFor(page,'To Do now.md');
+  await pick(page,'day-tasks',selectTasks);
+  const yesterday = page.locator('#today-yesterday'), summary = yesterday.locator('summary');
+  await summary.filter({hasText:'Осталось со вчера · 1'}).waitFor();
+  assert.equal(await yesterday.evaluate(node => node.open), false);
+  const requestsBefore = state.calls.length;
+  await summary.press('Space');
+  await yesterday.getByText('Из среды', {exact:true}).waitFor();
+  assert.deepEqual(await yesterday.locator('li').allTextContents(), ['Из среды']);
+  assert.equal(await yesterday.getByRole('checkbox').count(), 0);
+  assert.equal(state.calls.length, requestsBefore);
+
+  await page.clock.fastForward(121000);
+  await page.locator('#today-date[datetime="2027-01-01"]').waitFor();
+  assert.equal(await yesterday.evaluate(node => node.open), false);
+  assert.equal(await yesterday.locator('li').count(), 0);
+  await summary.press('Enter');
+  await yesterday.getByText('Из четверга', {exact:true}).waitFor();
+  assert.deepEqual(await yesterday.locator('li').allTextContents(), ['Из четверга']);
+  assert.equal(state.calls.length, requestsBefore);
+  state.files.set('undated', {name:'To Do now.md', text:'## Сегодня\n- [ ] Другое дело',version:1});
+  await pick(page,'undated',selectTasks);
+  await yesterday.waitFor({state:'hidden'});
+  assert.equal(await yesterday.textContent(), '');
+  await pick(page,'day-tasks',selectTasks);
+  await summary.waitFor();
+  assert.equal(await yesterday.evaluate(node => node.open), false);
+  await summary.click();
+  await yesterday.getByText('Из четверга', {exact:true}).waitFor();
+  tasks.refusal = {status:403,reason:'appNotAuthorizedToFile'};
+  await page.locator('#today-refresh').click();
+  await yesterday.waitFor({state:'hidden'});
+  assert.equal(await yesterday.textContent(), '');
+  assert.equal(state.patches, 0);
+});
+
 test('quick capture keeps the explicitly open Inbox when another file has the same name', async t => {
   const {open, state} = await fixture(browser, t);
   const original = '# Мысли\n';

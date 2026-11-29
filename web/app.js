@@ -1680,6 +1680,7 @@ onTaskCompletion((target, reopen) => run(async () => {
     displayTaskList(verified);
     if (reopen) status(already ? 'Drive подтвердил, что дело уже открыто.' : 'Дело снова открыто. Возврат подтверждён чтением из Drive.');
     else status(already ? 'Drive подтвердил, что дело уже выполнено.' : 'Дело выполнено. Отметка подтверждена чтением из Drive.');
+    return true;
   } catch (error) {
     if (!stillSelected()) return;
     if (error.current) {

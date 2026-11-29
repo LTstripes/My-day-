@@ -40,11 +40,11 @@ async function setup(t, canEdit = true) {
   await pick(page, taskId, '[data-day-pick="To Do now.md"]');
   const card = page.locator(cardSelector);
   await card.locator('li').filter({hasText: 'Проверить фонарик'}).waitFor();
-  return {ctx, page, state, tasks, card, button: card.locator('[data-complete]')};
+  return {ctx, page, state, tasks, card, openChecks: card.locator('[data-complete]')};
 }
 
 test('one click checks the selected source only after readback, leaving a pinned plan and Inbox draft in place', async t => {
-  const {ctx, page, state, tasks, card, button} = await setup(t);
+  const {ctx, page, state, tasks, card, openChecks} = await setup(t);
   const plan = {name: 'Прогулка.md', text: '- [ ] Пройти маршрут', version: 1};
   state.files.set('plan-a', plan);
   await pick(page, 'plan-a', '#plan-pick');
@@ -53,8 +53,8 @@ test('one click checks the selected source only after readback, leaving a pinned
   await page.locator('#today-plan-action').filter({hasText: 'Пройти маршрут'}).waitFor();
   const draft = (await saved(page)).draft;
   const inbox = {...state.files.get('fixture-a')};
-  assert.equal(await button.count(), 1);
-  assert.equal(await card.locator('[data-kind=bullet] button').count(), 0);
+  assert.equal(await openChecks.count(), 1);
+  assert.equal(await card.locator('[data-kind=bullet] input').count(), 0);
   assert.equal(await page.locator('#today-plan [data-complete]').count(), 0);
 
   let readbackStarted, resumeRead;
@@ -68,14 +68,17 @@ test('one click checks the selected source only after readback, leaving a pinned
     await route.fallback();
   });
   try {
-    await button.click();
+    await openChecks.click();
     await Promise.race([started, page.locator('#status').filter({hasText: 'Дело выполнено'}).waitFor()]);
     assert.equal(tasks.text, checked);
-    assert.equal(await button.isDisabled(), true);
+    assert.equal(await openChecks.isDisabled(), true);
+    assert.equal(await openChecks.isChecked(), false);
     assert.doesNotMatch(await page.locator('#status').textContent(), /отметка подтверждена/i);
+    await page.locator('#today-title').focus();
   } finally { resumeRead(); }
   await notice(page, 'Отметка подтверждена чтением');
-  assert.equal(await button.count(), 0);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'today-title');
+  assert.equal(await openChecks.count(), 0);
   assert.equal(await card.locator('[data-open]').getAttribute('href'), 'https://drive.google.com/open?id=day-tasks');
   assert.match(await card.textContent(), /Выполнено задач: 2/);
   assert.equal(state.patches, 1);
@@ -94,31 +97,53 @@ test('reopen is offered in expanded, editable completed rows and reads back exac
   await clickInMenu(page.locator('#today-refresh'));
   const summary = card.locator('[data-body] summary');
   await summary.filter({hasText:'Выполнено задач: 2'}).waitFor();
-  const button = card.getByRole('button', {name:'Вернуть в дела — ' + same, exact:true});
+  const checkedBoxes = card.getByRole('checkbox', {name:same, checked:true, exact:true});
   assert.equal(await card.locator('[data-reopen]').count(), 0);
   await summary.press('Enter');
-  await button.last().waitFor();
-  assert.equal(await button.count(), 2);
+  await checkedBoxes.last().waitFor();
+  assert.equal(await checkedBoxes.count(), 2);
   const before = tasks.text;
-  await button.nth(1).press('Enter');
+  await checkedBoxes.nth(1).press('Space');
   await notice(page, 'Возврат подтверждён чтением');
   assert.equal(tasks.text, before.replace('- [X] ' + same, '- [ ] ' + same));
   assert.equal(state.patches, 1);
-  assert.equal(await button.count(), 1);
+  assert.equal(await checkedBoxes.count(), 1);
   assert.equal(await summary.textContent(), 'Выполнено задач: 1');
-  assert.equal(await card.getByRole('button', {name:'Выполнено — ' + same, exact:true}).count(), 1);
+  assert.equal(await card.getByRole('checkbox', {name:same, checked:false, exact:true}).count(), 1);
   assert.equal((await saved(page)).draft.text, draftText);
   tasks.canEdit = false;
-  await button.click();
+  await checkedBoxes.click();
   await notice(page, /право редактирования/i);
   assert.equal(await card.locator('[data-reopen]').count(), 0);
   assert.equal(state.patches, 1);
 });
 
+test('Space moves focus through the open checkboxes, then to the completed disclosure', async t => {
+  const {page, state, tasks, card} = await setup(t);
+  tasks.text = '## Сегодня\n- [ ] Первая\n- Обычный пункт\n- [ ] Вторая\n- [ ] Третья';
+  tasks.version++;
+  await page.locator('#today-refresh').click();
+  const first = card.getByRole('checkbox', {name:'Первая', checked:false});
+  await first.focus();
+  await page.keyboard.press('Space');
+  for (const name of ['Вторая','Третья']) {
+    await page.waitForFunction(expected => document.activeElement.labels?.[0]?.textContent === expected, name);
+    await page.keyboard.press('Space');
+  }
+  const summary = card.locator('[data-body] summary');
+  await page.waitForFunction(() => document.activeElement.tagName === 'SUMMARY' && document.activeElement.textContent === 'Выполнено задач: 3');
+  assert.equal(state.patches, 3);
+  await summary.press('Enter');
+  const last = card.getByRole('checkbox', {name:'Третья', checked:true});
+  await last.press('Space');
+  await page.waitForFunction(() => document.activeElement.labels?.[0]?.textContent === 'Вторая');
+  assert.equal(await card.getByRole('checkbox', {name:'Третья', checked:false}).count(), 1);
+});
+
 test('a lost write reply without any plan can be reconciled by refresh without another write', async t => {
-  const {page, state, tasks, card, button} = await setup(t);
+  const {page, state, tasks, card, openChecks} = await setup(t);
   state.loseReply = true;
-  await button.click();
+  await openChecks.click();
   await notice(page, /не удалось связаться/i);
   assert.equal(tasks.text, checked);
   assert.doesNotMatch(await page.locator('#status').textContent(), /отметка подтверждена/i);
@@ -128,7 +153,7 @@ test('a lost write reply without any plan can be reconciled by refresh without a
   await notice(page, 'Обзор обновлён из Drive.');
   assert.equal(await page.locator('#status').evaluate(el => el.classList.contains('error')), false);
   assert(state.mediaReads.slice(reads).includes(taskId));
-  assert.equal(await button.count(), 0);
+  assert.equal(await openChecks.count(), 0);
   assert.equal(state.patches, 1);
   assert.equal(await page.locator('#thought').inputValue(), draftText);
 });
@@ -146,36 +171,46 @@ test('refresh keeps a source failure visible while another Today source loads su
 });
 
 test('a concurrent edit yields 412, refreshes the card, and a new click marks the chosen row', async t => {
-  const {page, state, tasks, card, button} = await setup(t);
+  const {page, state, tasks, card, openChecks} = await setup(t);
   const updated = '- [ ] Проверить батарейки\n' + taskSource;
   state.beforeTaskWrite = file => {
     file.text = updated;
     file.version++;
     delete state.beforeTaskWrite;
   };
-  await button.click();
+  await openChecks.click();
   await notice(page, /список изменился/i);
   assert.equal(state.patches, 0);
   assert.equal(tasks.text, updated);
-  assert.equal(await button.count(), 2);
-  await card.getByRole('button', {name: 'Выполнено — Проверить фонарик'}).click();
+  assert.equal(await openChecks.count(), 2);
+  assert.deepEqual(await openChecks.evaluateAll(inputs => inputs.map(input => input.checked)), [false, false]);
+  await page.waitForFunction(() => document.activeElement.labels?.[0]?.textContent === 'Проверить фонарик');
+  await page.keyboard.press('Space');
   await notice(page, 'Отметка подтверждена чтением');
   assert.equal(tasks.text, '- [ ] Проверить батарейки\n' + checked);
-  assert.equal(await card.getByRole('button', {name: 'Выполнено — Проверить батарейки'}).count(), 1);
+  const batteries = card.getByRole('checkbox', {name: 'Проверить батарейки', checked:false});
+  await batteries.waitFor();
+  state.beforeTaskWrite = file => { file.text = file.text.replace('Проверить батарейки','Убрать фонарик'); file.version++; };
+  await batteries.press('Space');
+  await notice(page, /список изменился/i);
+  await page.waitForFunction(() => document.activeElement === document.querySelector('#today-tasks h3'));
+  await page.keyboard.press('Space');
+  assert.equal(await card.getByRole('checkbox', {name:'Убрать фонарик',checked:false}).count(), 1);
   assert.equal(state.patches, 1);
 });
 
 test('a read-only source stays readable without an action, including after write permission is revoked', async t => {
-  const {page, state, tasks, card, button} = await setup(t, false);
+  const {page, state, tasks, card, openChecks} = await setup(t, false);
   assert.match(await card.textContent(), /только чтение/i);
-  assert.equal(await button.count(), 0);
+  assert.equal(await openChecks.count(), 0);
+  assert.equal(await card.getByRole('checkbox', {name:'Проверить фонарик'}).isDisabled(), true);
   tasks.canEdit = true;
   await clickInMenu(page.locator('#today-refresh'));
-  await button.waitFor();
+  await openChecks.waitFor();
   tasks.canEdit = false;
-  await button.click();
+  await openChecks.click();
   await notice(page, /право редактирования/i);
-  assert.equal(await button.count(), 0);
+  assert.equal(await openChecks.count(), 0);
   assert.equal(state.patches, 0);
   assert.equal(tasks.text, taskSource);
   assert.equal(await page.locator('#thought').inputValue(), draftText);
