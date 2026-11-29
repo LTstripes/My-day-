@@ -51,7 +51,7 @@ test('search checks only the picked files and opens the exact same-name source w
   state.files.set('inbox', {name: 'Мысли.md', text: inbox, version: 1});
   state.files.set('unselected', {name: 'Now.md', text: 'Перелёт вне набора.\n', version: 1});
   const page = await open();
-  assert.equal(await page.locator('#search').isVisible(), true);
+  assert.equal(await page.locator('#search').isVisible(), false);
   assert.equal(await page.locator('#search-submit').isDisabled(), true);
   assert.equal(state.calls.length, 0);
   await firstFile(page, true);

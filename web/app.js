@@ -135,7 +135,7 @@ $('today-tools').addEventListener('keydown', event => {
   }
 });
 $('today-tools').addEventListener('click', event => {
-  if (!event.target.closest('button')) return;
+  if (!$('today-tools').open || !event.target.closest('button')) return;
   $('today-tools').open = false;
   if (event.target.id === 'today-refresh') $('today-tools').querySelector('summary').focus();
 });

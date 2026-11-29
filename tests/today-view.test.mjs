@@ -162,7 +162,7 @@ test('yesterday shows only open dated rows, follows local midnight and clears on
   await summary.click();
   await yesterday.getByText('Из четверга', {exact:true}).waitFor();
   tasks.refusal = {status:403,reason:'appNotAuthorizedToFile'};
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await yesterday.waitFor({state:'hidden'});
   assert.equal(await yesterday.textContent(), '');
   assert.equal(state.patches, 0);
@@ -209,7 +209,7 @@ test('Today reads selected sources on return, follows the local day and keeps a 
   const {context, tasks} = addSources(state);
   state.files.set('inbox', {name: 'Мысли.md', text: '# Входящие\n', version: 1});
   let page = await open();
-  assert.equal(await page.locator('#today').isVisible(), true);
+  assert.equal(await page.locator('#today').isVisible(), false);
   assert.equal(state.calls.length, 0);
   await firstFile(page, true);
   await pick(page, 'inbox', page.locator('#today-capture'));

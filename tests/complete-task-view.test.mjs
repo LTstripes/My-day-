@@ -122,7 +122,7 @@ test('Space moves focus through the open checkboxes, then to the completed discl
   const {page, state, tasks, card} = await setup(t);
   tasks.text = '## Сегодня\n- [ ] Первая\n- Обычный пункт\n- [ ] Вторая\n- [ ] Третья';
   tasks.version++;
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   const first = card.getByRole('checkbox', {name:'Первая', checked:false});
   await first.focus();
   await page.keyboard.press('Space');

@@ -97,8 +97,8 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
 .day-focus { margin:14px 0 8px; display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:12px; align-items:baseline; }
 .day-focus h3 { font-size:.88rem; color:var(--muted); font-weight:500; }
 .day-focus .day-body { margin:0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; white-space:normal; }
-.day-focus .source-state { grid-column:2; margin:2px 0 0; }
-.day-focus .source-foot { grid-column:2; padding:0; margin:0; }
+.day-focus .source-state { margin:0; }
+#today .day-focus .source-foot { grid-column:1/-1; align-items:center; padding:0; margin:0; gap:0 10px; }
 #today .day-focus .source-foot button, #today .day-focus .source-foot a, .day-focus .source-menu summary { font-size:.82rem; }
 .source-menu div { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
 .source-menu:not([data-selected]) > summary { display:none; }
@@ -109,6 +109,10 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
 .day-grid:has(.day-side > :not([hidden])) { grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); }
 .day-side { display:grid; gap:16px; min-width:0; }
 .day-side:not(:has(> :not([hidden]))) { display:none; }
+.day-card > h3 { margin:0 0 .4rem; font-size:1.15rem; }
+.task-heading { display:flex; justify-content:space-between; flex-wrap:wrap; gap:0 8px; align-items:baseline; }
+.task-heading #today-task-find { margin:0; }
+.task-heading:has(#today-task-find[open]) { display:block; }
 .day-body li:has(> .task-check) { list-style:none; margin-inline-start:-1.2rem; padding:0; }
 .task-check { display:flex; align-items:center; gap:10px; min-height:44px; font-size:1rem; margin:0; cursor:pointer; }
 .task-check input { flex:none; width:19px; height:19px; margin:0; padding:0; accent-color:var(--accent); }
@@ -148,19 +152,20 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
     <details id="today-tools" class="day-menu"><summary>Ещё</summary><div class="day-menu-content"><button id="today-refresh" class="quiet-button" disabled>Обновить обзор</button><button id="today-handoff" class="quiet-button" aria-controls="handoff-queue" hidden>К помощнику</button></div></details>
   </div>
     <article id="today-context" class="day-focus"><div class="source-head"><h3>Текущий фокус</h3></div>
-      <div data-body class="day-body"></div><p data-state class="meta muted source-state" role="status"></p>
-      <div class="source-foot"><button type="button" data-day-reader="Now.md" aria-label="Открыть текущий фокус в My Day" hidden disabled>Читать целиком</button><details class="source-menu"><summary>Источник фокуса</summary><div><button type="button" data-day-pick="Now.md" disabled>Выбрать Now.md</button><a data-open hidden target="_blank" rel="noopener noreferrer">Открыть в Drive ↗</a></div></details></div>
+      <div data-body class="day-body"></div>
+      <div class="source-foot"><p data-state class="meta muted source-state" role="status"></p><button type="button" data-day-reader="Now.md" aria-label="Открыть текущий фокус в My Day" hidden disabled>Читать целиком</button><details class="source-menu"><summary>Источник фокуса</summary><div><button type="button" data-day-pick="Now.md" disabled>Выбрать Now.md</button><a data-open hidden target="_blank" rel="noopener noreferrer">Открыть в Drive ↗</a></div></details></div>
     </article>
   <div class="actions quick-actions"><button id="today-capture" aria-controls="today-capture-slot" aria-expanded="false" disabled>Записать мысль</button><button id="today-new-task" type="button" class="secondary" aria-controls="task-entry" disabled>Новое дело</button><button id="today-task-draft" type="button" class="secondary" aria-controls="task-entry" hidden disabled>К черновику дела</button></div>
   <div id="today-capture-slot" hidden><button id="today-capture-close" class="secondary" type="button">Свернуть</button></div>
   <div class="day-grid">
-    <article id="today-tasks" class="day-card"><div class="source-head"><h3 tabindex="-1">Дела на сегодня</h3></div>
+    <article id="today-tasks" class="day-card"><div class="task-heading"><div class="source-head"><h3 tabindex="-1">Дела на сегодня</h3></div>
       <details id="today-task-find" hidden>
         <summary>Найти дело</summary>
         <label for="today-task-query">Слово или фраза</label>
         <input id="today-task-query" type="search" maxlength="200" autocomplete="off">
         <p id="today-task-matches" class="meta muted" role="status"></p>
       </details>
+      </div>
       <div data-body class="day-body"></div><p data-state class="meta muted source-state" role="status"></p>
       <details id="today-yesterday" hidden><summary></summary><ul></ul></details>
       <details id="task-entry" hidden><summary>Новое дело</summary>
