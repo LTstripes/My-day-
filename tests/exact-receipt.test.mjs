@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, releaseLabel, saved} from './browser.mjs';
+import {fixture, firstFile, releaseLabel, saved, clickInMenu} from './browser.mjs';
 
 const label = 'Проверить маршрут';
 const otherOp = '11111111-1111-4111-8111-111111111111';
@@ -86,7 +86,7 @@ test('a lost task reply creates a receipt only on verified retry; its closed for
   state.files.set(fileId, file);
   await page.locator('#thought').fill('Черновик мысли');
   await page.evaluate(id => { pickTest.id = id; }, fileId);
-  await page.locator('[data-day-pick="To Do now.md"]').click();
+  await clickInMenu(page.locator('[data-day-pick="To Do now.md"]'));
   const field = page.locator('#task-text'), add = page.locator('#task-add');
   await page.locator('#task-entry summary').click();
   await field.fill(label);
@@ -131,7 +131,7 @@ test('collapsed Today keeps the confirmed thought visible, and reloading keeps o
   await page.locator('#thought').fill('Новый черновик');
   await page.locator('#today-capture-close').click();
   assert.equal(await receipt.isVisible(), true);
-  await receipt.locator('button').click();
+  await receipt.getByRole('button', {name:'Открыть запись'}).click();
   await page.locator('#receipt-detail mark').waitFor();
   assert.equal((await saved(page)).draft.text, 'Новый черновик');
   await page.reload();

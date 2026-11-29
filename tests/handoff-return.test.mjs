@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, notice, saved} from './browser.mjs';
+import {fixture, firstFile, notice, saved, clickInMenu} from './browser.mjs';
 import {recordBlock} from '../web/core.js';
 
 let browser;
@@ -89,7 +89,7 @@ test('returning after preparing a command reads only that note once and preserve
   const {file, page, state} = await setup(t);
   state.files.set('today', {name: 'Now.md', text: '# Now\nВыбранный источник обзора.\n', version: 1, canEdit: false});
   await page.evaluate(() => { pickTest.id = 'today'; });
-  await page.locator('[data-day-pick="Now.md"]').click();
+  await clickInMenu(page.locator('[data-day-pick="Now.md"]'));
   await page.locator('#today-context').filter({hasText: 'Выбранный источник обзора.'}).waitFor();
   const before = await requestCount(page);
   const readsBefore = state.mediaReads.length;

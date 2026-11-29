@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, notice, original, saved, site} from './browser.mjs';
+import {fixture, firstFile, notice, original, saved, site, showSettings} from './browser.mjs';
 import {appendRecord, recordBlock} from '../web/core.js';
 import {saveDraft} from '../web/drive.js';
 
@@ -343,6 +343,7 @@ test('readback and retry recognize only one confirmed operation after an editor 
 test('rejects secrets, unknown filenames and a test file without the template heading', async t => {
   const {open, state} = await fixture(browser, t);
   const page = await open();
+  await showSettings(page);
   await page.locator('#remember').check();
   await page.locator('#key').fill('other-secret-placeholder');
   assert(!JSON.stringify(await saved(page)).includes('other-secret'));

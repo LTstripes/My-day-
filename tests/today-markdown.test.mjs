@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {nowContext, todayTasks} from '../web/today.js';
+import {nowContext, openTasksOnDate, todayTasks} from '../web/today.js';
 
 const date = '2026-11-25';
 const item = (lineIndex, kind, text) => ({lineIndex, kind, text});
@@ -47,6 +47,18 @@ test('only visible bullets within today are listed; unsupported lines never beco
     '%%', '- Личное примечание', '%%', '- [/] Другой статус', '- - -', '## Завтра', '- Чужой день'].join('\n');
   assert.deepEqual(todayTasks(markdown, date), {items: [item(2, 'bullet', 'Купить чай'), item(3, 'bullet', 'Позвонить'),
     item(4, 'open', 'Открытый'), item(5, 'done', 'Закрытый')], selected: true, unsupported: true});
+});
+
+test('outstanding dated tasks exclude relative and ambiguous sections, ordinary items, examples and completed rows', () => {
+  const markdown = ['\uFEFF---','## 2026-11-25','- [ ] Метаданные','---',
+    '# Список','- [ ] Без даты','## Сегодня','- [ ] Относительная дата','## Вчера','- [ ] Неявное вчера',
+    '## Вчера · 2026-11-25','- [ ] Купить чай','- Обычный пункт','- [X] Сделано',
+    '### Магазин','1. [ ] Забрать заказ','<!--','- [ ] Комментарий','-->','~~~','- [ ] Образец','~~~',
+    '### Сегодня','- [ ] Отдельный день','### 2026-11-26','- [ ] Следующий день',
+    '## 2026-11-25 – 2026-11-26','- [ ] Диапазон','## Архив','- [ ] После даты'].join('\r\n');
+  assert.deepEqual(openTasksOnDate(markdown,date), [item(11,'open','Купить чай'), item(15,'open','Забрать заказ')]);
+  assert.deepEqual(openTasksOnDate('## Сегодня\n- [ ] Вне даты',date), []);
+  assert.deepEqual(openTasksOnDate('## 2026-11-25\n- [x] Закрыто\n## Дом\n- [ ] Другое',date), []);
 });
 
 test('Now keeps paragraphs and meaningful later sections while hiding the file title and metadata', () => {

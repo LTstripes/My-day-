@@ -1,6 +1,6 @@
 import {NOW, TASKS} from './core.js?v=0.14.0';
 import {preferredFile} from './device.js?v=0.15.0';
-import {nowContext, todayTasks} from './today.js?v=0.15.0';
+import {nowContext, openTasksOnDate, todayTasks} from './today.js?v=0.30.0';
 
 const panels = new Map([
   [NOW, {element: document.getElementById('today-context')}],
@@ -9,7 +9,8 @@ const panels = new Map([
 const finder = document.getElementById('today-task-find');
 const query = document.getElementById('today-task-query');
 const matches = document.getElementById('today-task-matches');
-let localDate = '', timeZone = '', midnightTimer;
+const yesterday = document.getElementById('today-yesterday');
+let localDate = '', yesterdayDate = '', timeZone = '', midnightTimer;
 
 function folded(text) {
   return text.normalize('NFC').toLowerCase().replaceAll('ё', 'е').replace(/\s+/gu, ' ');
@@ -47,46 +48,94 @@ export function onTaskCompletion(handler) {
 }
 export function setTaskActionsEnabled(enabled) {
   actionsEnabled = enabled;
-  for (const button of panels.get(TASKS).element.querySelectorAll('[data-complete], [data-reopen]')) button.disabled = !enabled;
+  for (const checkbox of panels.get(TASKS).element.querySelectorAll('[data-complete], [data-reopen]')) checkbox.disabled = !enabled;
 }
 
-function checkboxAction(entry, source) {
+function focusAfterCheckbox(source, reopen, text, confirmed) {
+  const panel = panels.get(TASKS);
+  if (panel.id !== source.fileId || panel.content == null || localDate !== source.date ||
+      document.activeElement !== document.body) return;
+  const body = panel.element.querySelector('[data-body]');
+  const group = reopen ? '[data-reopen]:enabled' : '[data-complete]:enabled';
+  const peers = [...body.querySelectorAll(group)];
+  const heading = panel.element.querySelector('h3');
+  heading.tabIndex = -1;
+  if (!confirmed) {
+    // A moved or deleted row must not turn a keyboard retry into a write to a neighbour.
+    const same = peers.filter(input => input.labels[0].textContent === text);
+    const retry = same.length === 1 ? same[0] : null;
+    (retry ?? heading).focus();
+    return;
+  }
+  const next = peers.find(input => Number(input.dataset.line) >= source.line) ?? peers.at(-1);
+  const moved = body.querySelector('input[data-line="' + source.line + '"]:enabled');
+  const target = next ?? moved ?? body.querySelector('details:not([hidden]) > summary') ?? heading;
+  target.focus();
+}
+
+function taskRow(entry, source) {
+  const item = document.createElement('li');
+  item.dataset.kind = entry.kind;
+  if (entry.kind === 'bullet') { item.textContent = entry.text; return item; }
+  const label = document.createElement('label'), text = document.createElement('span');
+  const checkbox = document.createElement('input');
+  label.className = 'task-check';
+  checkbox.type = 'checkbox';
   const reopen = entry.kind === 'done';
-  const target = {...source, line: entry.lineIndex};
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'secondary';
-  button.dataset[reopen ? 'reopen' : 'complete'] = '';
-  button.textContent = reopen ? 'Вернуть в дела' : 'Выполнено';
-  button.setAttribute('aria-label', button.textContent + ' — ' + entry.text);
-  button.disabled = !actionsEnabled;
-  button.onclick = () => complete(target, reopen);
-  return button;
+  checkbox.checked = reopen;
+  checkbox.disabled = !source || !actionsEnabled;
+  if (source) {
+    const target = {...source, line: entry.lineIndex};
+    checkbox.dataset[reopen ? 'reopen' : 'complete'] = '';
+    checkbox.dataset.line = String(entry.lineIndex);
+    checkbox.onclick = async event => {
+      // Only a confirmed Drive read changes the displayed checkbox.
+      event.preventDefault();
+      const hadFocus = document.activeElement === checkbox;
+      const confirmed = await complete(target, reopen);
+      if (hadFocus) focusAfterCheckbox(target, reopen, entry.text, confirmed);
+    };
+  }
+  text.textContent = entry.text;
+  label.append(checkbox, text);
+  item.append(label);
+  return item;
 }
 
-function completedTasks(entries, fileId, open, source) {
-  const details = document.createElement('details');
-  details.dataset.fileId = fileId;
-  details.dataset.date = localDate;
-  const summary = document.createElement('summary');
-  summary.textContent = 'Выполнено задач: ' + entries.length;
-  const list = document.createElement('ul');
-  details.append(summary, list);
-  details.open = open;
+function rowsOnExpand(details, entries, makeRow) {
+  const list = details.querySelector('ul');
+  list.replaceChildren();
   function showItems() {
     if (details.open === list.hasChildNodes()) return;
     list.replaceChildren();
     if (!details.open) return;
-    for (const entry of entries) {
-      const item = document.createElement('li');
-      item.textContent = entry.text;
-      if (source) item.append(checkboxAction(entry, source));
-      list.append(item);
-    }
+    for (const entry of entries) list.append(makeRow(entry));
   }
   details.ontoggle = showItems;
-  if (open) showItems();
+  showItems();
+}
+
+function completedTasks(entries, fileId, open, source) {
+  const details = document.createElement('details'), summary = document.createElement('summary');
+  details.dataset.fileId = fileId;
+  details.dataset.date = localDate;
+  summary.textContent = 'Выполнено задач: ' + entries.length;
+  details.append(summary, document.createElement('ul'));
+  details.open = open;
+  rowsOnExpand(details, entries, entry => taskRow(entry, source));
   return details;
+}
+
+function renderYesterday(content, sameList) {
+  const entries = content ? openTasksOnDate(content, yesterdayDate) : [];
+  if (!sameList || !entries.length) yesterday.open = false;
+  yesterday.hidden = !entries.length;
+  yesterday.querySelector('summary').textContent = entries.length ? 'Осталось со вчера · ' + entries.length : '';
+  rowsOnExpand(yesterday, entries, entry => {
+    const row = document.createElement('li');
+    row.textContent = entry.text;
+    return row;
+  });
 }
 
 function render(name, panel) {
@@ -102,7 +151,12 @@ function render(name, panel) {
   body.replaceChildren();
   if (name === TASKS) {
     heading.textContent = 'Дела на сегодня';
-    if (content == null || panel.filterDate !== localDate || panel.filterFile !== id) {
+    const sameSourceDay = content != null && panel.filterDate === localDate && panel.filterFile === id;
+    if (!sameSourceDay || panel.yesterdayText !== content) {
+      renderYesterday(content, sameSourceDay);
+      panel.yesterdayText = content;
+    }
+    if (!sameSourceDay) {
       finder.open = false;
       panel.filterDate = localDate;
       panel.filterFile = content == null ? null : id;
@@ -129,20 +183,7 @@ function render(name, panel) {
       const done = filtered.filter(entry => entry.kind === 'done');
       if (visible.length) {
         const list = document.createElement('ul');
-        for (const entry of visible) {
-          const item = document.createElement('li');
-          item.dataset.kind = entry.kind;
-          if (entry.kind === 'open') {
-            const marker = document.createElement('span');
-            marker.setAttribute('role', 'img');
-            marker.setAttribute('aria-label', 'Открытая задача');
-            marker.textContent = '☐ ';
-            item.append(marker);
-          }
-          item.append(entry.text);
-          if (entry.kind === 'open' && source) item.append(checkboxAction(entry, source));
-          list.append(item);
-        }
+        for (const entry of visible) list.append(taskRow(entry, source));
         body.append(list);
       } else if (!term && unsupported) {
         body.textContent = done.length ? 'В заметке есть текст вне списка. Полный текст доступен в Drive.' :
@@ -214,13 +255,20 @@ export function dayFileFailed(id, error, message) {
   }
 }
 
+function calendarDate(date) {
+  const two = value => String(value).padStart(2, '0');
+  return [date.getFullYear(), two(date.getMonth() + 1), two(date.getDate())].join('-');
+}
+
 export function updateDayDate() {
   const now = new Date();
-  const two = value => String(value).padStart(2, '0');
-  const iso = [now.getFullYear(), two(now.getMonth() + 1), two(now.getDate())].join('-');
+  const iso = calendarDate(now);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (iso !== localDate || zone !== timeZone) {
     localDate = iso;
+    const previousDay = new Date(now);
+    previousDay.setDate(now.getDate() - 1);
+    yesterdayDate = calendarDate(previousDay);
     timeZone = zone;
     const date = document.getElementById('today-date');
     date.dateTime = iso;

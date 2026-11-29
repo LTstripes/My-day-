@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, saved} from './browser.mjs';
+import {fixture, firstFile, saved, clickInMenu, showSettings, showOtherFiles} from './browser.mjs';
 
 const published = 'https://ltstripes.github.io/My-day-/';
 const live = process.env.MY_DAY_DAILY_PLANS_SMOKE === 'live';
@@ -151,7 +151,7 @@ test('two plans, a search hit in the other plan, and a pinned action on Today le
 
   trip.text = '- [x] ' + tripAction + '\n- [ ] ' + remoteTripAction;
   trip.version++;
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await waitText(page, '#today-plan-action', remoteTripAction);
   await waitText(page, '#plan-action', projectAction);
   assert.equal(await planSelect.inputValue(), projectId);
@@ -205,7 +205,7 @@ test('a legacy personal plan restores without Picker and a new pin survives reco
   assert.equal(await pickerOpens(next), 0);
 
   trip.refusal = {status: 403, reason: 'appNotAuthorizedToFile'};
-  await next.locator('#today-refresh').click();
+  await clickInMenu(next.locator('#today-refresh'));
   await waitText(next, '#today-plan-state', /доступ|403/i);
   await next.locator('#today-plan-action').waitFor({state: 'hidden'});
   await next.locator('#today-plan-link').waitFor({state: 'hidden'});
@@ -223,8 +223,10 @@ test('plans and the pinned Today action are available in the shared tab but are 
   planFixture(state, tripId, tripName, tripText);
   const page = await open();
   assert.equal(await page.locator('#remember').isChecked(), false);
+  await showSettings(page);
   await page.locator('#key').fill(personalKey);
   await page.locator('#connect').click();
+  await showOtherFiles(page);
 
   await pickPlan(page, tripId);
   await waitText(page, '#plan-action', tripAction);

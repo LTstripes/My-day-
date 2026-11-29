@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, notice, saved} from './browser.mjs';
+import {fixture, firstFile, notice, saved, clickInMenu} from './browser.mjs';
 import {recordBlock} from '../web/core.js';
 
 let browser;
@@ -31,7 +31,7 @@ async function setup(t, ...blocks) {
     if (new URL(request.url()).origin === 'https://www.googleapis.com') driveRequests.push(request.method());
   });
   await firstFile(page, true);
-  await page.locator('#today-handoff').click();
+  await clickInMenu(page.locator('#today-handoff'));
   return {file, state, page, driveRequests, filter: page.locator('#handoff-filter'), record: page.locator('#handoff-record'),
     preview: page.locator('#preview'), mark: page.locator('#preview mark'), back: page.locator('#handoff-back'),
     showSource: page.locator('#handoff-show-source'), showAnswer: page.locator('#handoff-show-answer')};

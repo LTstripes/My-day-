@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, releaseLabel, saved} from './browser.mjs';
+import {fixture, firstFile, releaseLabel, saved, clickInMenu} from './browser.mjs';
 import {recordBlock} from '../web/core.js';
 
 const live = process.env.MY_DAY_ANSWER_TASK_SMOKE === 'live';
@@ -31,8 +31,8 @@ async function setup(t, answer = answerText) {
   page.setDefaultTimeout(7500);
   await firstFile(page,true);
   await page.evaluate(()=>{pickTest.id='target';});
-  await page.locator('[data-day-pick="To Do now.md"]').click();
-  await page.locator('#today-tasks a[data-open][href$="=target"]').waitFor();
+  await clickInMenu(page.locator('[data-day-pick="To Do now.md"]'));
+  await page.locator('#today-tasks a[data-open][href$="=target"]').waitFor({state:'attached'});
   await page.locator('#handoff-task-phrase summary').click();
   return {page,state,inbox,tasks,other};
 }
@@ -63,7 +63,7 @@ test('only selected words reach the exact task draft and write on explicit submi
   assert.equal(state.patches,0);
   await page.reload();
   await page.locator('#connect').click();
-  await page.locator('#today-tasks a[data-open][href$="=target"]').waitFor();
+  await page.locator('#today-tasks a[data-open][href$="=target"]').waitFor({state:'attached'});
   assert.equal(await page.locator('#task-text').inputValue(),wanted);
   assert.deepEqual((await saved(page)).draft,thought);
   await page.locator('#task-text').fill('Сверить билеты и карту');

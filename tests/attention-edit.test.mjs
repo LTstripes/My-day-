@@ -42,7 +42,7 @@ test('set a date, open the exact note from Today, then remove it without rewriti
   await pick('also-daily', {name:'Дневник.md', text:'# Другой дневник', version:1});
   const entry = page.locator('#today-attention li').filter({hasText:'Сегодня'});
   assert.equal(await entry.locator('a').getAttribute('href'), 'https://drive.google.com/open?id=daily');
-  const open = entry.getByRole('button', {name:/Открыть в заметках/});
+  const open = entry.getByRole('button', {name:'Дневник.md · daily', exact:true});
   await open.focus();
   await page.keyboard.press('Enter');
   await page.locator('#reader-link[href$="=daily"]').waitFor();

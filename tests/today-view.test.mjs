@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, notice, saved} from './browser.mjs';
+import {fixture, firstFile, notice, saved, clickInMenu} from './browser.mjs';
 
 let browser;
 before(async () => { browser = await chromium.launch(); });
@@ -22,7 +22,7 @@ function changeText(file, text) {
 
 async function pick(page, id, button) {
   await page.evaluate(fileId => { pickTest.id = fileId; }, id);
-  await button.click();
+  await clickInMenu(button);
 }
 
 const pickerFor = (page, name) => page.locator('[data-day-pick="' + name + '"]');
@@ -46,7 +46,7 @@ test('Today displays ordinary bullets beside open tasks, preserves the source an
   assert.equal(await card.locator('[data-open]').getAttribute('href'), 'https://drive.google.com/open?id=day-tasks');
   assert.match(await card.locator('[data-state]').textContent(), /Прочитано/);
   changeText(tasks, '# To Do now\n## Сегодня\nЧто-то в свободной форме.\n');
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await waitText(card, 'Формат списка не распознан');
   assert.equal(state.patches, 0);
 });
@@ -85,7 +85,7 @@ test('completed tasks follow the selected source, preserve keyboard focus on ref
   await summary.press('Space');
   await rows.filter({hasText:'Вторая заметка'}).waitFor();
   state.files.get('other-tasks').refusal = {status:403, reason:'appNotAuthorizedToFile'};
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await summary.waitFor({state:'detached'});
   assert.equal(await body.textContent(), '');
   assert.equal(state.patches, 0);
@@ -116,9 +116,55 @@ test('a new day or login folds the completed list, and a day without tasks has n
   await summary.waitFor();
   assert.equal(await body.locator('details').evaluate(node => node.open), false);
   changeText(tasks, '## Сегодня\n\n## Завтра\n- [x] Другая дата');
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await waitText(body, 'В разделе дня нет пунктов списка.');
   assert.equal(await body.locator('details').count(), 0);
+  assert.equal(state.patches, 0);
+});
+
+test('yesterday shows only open dated rows, follows local midnight and clears on source change and revocation', async t => {
+  const {open, state} = await fixture(browser, t, {timezoneId:'Europe/Moscow', viewport:{width:360,height:800}});
+  const {tasks} = addSources(state);
+  tasks.text = ['# Список','- [ ] Без даты','## Сегодня','- [ ] Каждый день',
+    '## 2026-12-30','- [ ] Из среды','- [X] Позавчера сделано',
+    '## 2026-12-31','- [ ] Из четверга','- Примечание','## 2027-01-01','- [ ] Первое января'].join('\n');
+  const page = await open();
+  await page.clock.install({time:new Date('2026-12-31T20:58:00Z')});
+  await page.reload();
+  await firstFile(page, true);
+  const selectTasks = pickerFor(page,'To Do now.md');
+  await pick(page,'day-tasks',selectTasks);
+  const yesterday = page.locator('#today-yesterday'), summary = yesterday.locator('summary');
+  await summary.filter({hasText:'Осталось со вчера · 1'}).waitFor();
+  assert.equal(await yesterday.evaluate(node => node.open), false);
+  const requestsBefore = state.calls.length;
+  await summary.press('Space');
+  await yesterday.getByText('Из среды', {exact:true}).waitFor();
+  assert.deepEqual(await yesterday.locator('li').allTextContents(), ['Из среды']);
+  assert.equal(await yesterday.getByRole('checkbox').count(), 0);
+  assert.equal(state.calls.length, requestsBefore);
+
+  await page.clock.fastForward(121000);
+  await page.locator('#today-date[datetime="2027-01-01"]').waitFor();
+  assert.equal(await yesterday.evaluate(node => node.open), false);
+  assert.equal(await yesterday.locator('li').count(), 0);
+  await summary.press('Enter');
+  await yesterday.getByText('Из четверга', {exact:true}).waitFor();
+  assert.deepEqual(await yesterday.locator('li').allTextContents(), ['Из четверга']);
+  assert.equal(state.calls.length, requestsBefore);
+  state.files.set('undated', {name:'To Do now.md', text:'## Сегодня\n- [ ] Другое дело',version:1});
+  await pick(page,'undated',selectTasks);
+  await yesterday.waitFor({state:'hidden'});
+  assert.equal(await yesterday.textContent(), '');
+  await pick(page,'day-tasks',selectTasks);
+  await summary.waitFor();
+  assert.equal(await yesterday.evaluate(node => node.open), false);
+  await summary.click();
+  await yesterday.getByText('Из четверга', {exact:true}).waitFor();
+  tasks.refusal = {status:403,reason:'appNotAuthorizedToFile'};
+  await clickInMenu(page.locator('#today-refresh'));
+  await yesterday.waitFor({state:'hidden'});
+  assert.equal(await yesterday.textContent(), '');
   assert.equal(state.patches, 0);
 });
 
@@ -163,7 +209,7 @@ test('Today reads selected sources on return, follows the local day and keeps a 
   const {context, tasks} = addSources(state);
   state.files.set('inbox', {name: 'Мысли.md', text: '# Входящие\n', version: 1});
   let page = await open();
-  assert.equal(await page.locator('#today').isVisible(), true);
+  assert.equal(await page.locator('#today').isVisible(), false);
   assert.equal(state.calls.length, 0);
   await firstFile(page, true);
   await pick(page, 'inbox', page.locator('#today-capture'));
@@ -236,7 +282,7 @@ test('a failed source is marked stale, the other still refreshes, revocation and
 
   context.offline = true;
   changeText(tasks, '- [ ] Новый пункт из Drive\n');
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await waitText(taskCard, 'Новый пункт из Drive');
   await waitText(focusCard, /устаре|ранее|не удалось обновить/i);
   assert.match(await focusCard.textContent(), /Сверить план поездки/);
@@ -244,18 +290,18 @@ test('a failed source is marked stale, the other still refreshes, revocation and
 
   context.offline = false;
   changeText(context, '# Now\nДругой текущий фокус.\n');
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await waitText(focusCard, 'Другой текущий фокус');
   assert.doesNotMatch(await focusCard.textContent(), /Сверить план поездки|устаре/i);
   context.refusal = {status: 403, reason: 'appNotAuthorizedToFile'};
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await waitText(focusCard, /403|доступ|отказ/i);
   await focusCard.getByText('Другой текущий фокус', {exact: false}).waitFor({state: 'hidden'});
   assert.doesNotMatch(await focusCard.textContent(), /Другой текущий фокус/);
   assert.match(await taskCard.textContent(), /Новый пункт из Drive/);
 
   tasks.refusal = {status: 401, reason: 'authError'};
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await page.waitForFunction(() => !document.getElementById('connect').disabled);
   assert.doesNotMatch(await page.locator('#today').textContent(), /Другой текущий фокус|Новый пункт из Drive/);
   assert.equal(await page.locator('#disconnect').isDisabled(), true);
@@ -289,7 +335,7 @@ test('forgetting in another tab clears Today even when an earlier private read i
   try {
     await Promise.all([
       page.waitForRequest(mediaRequest, {timeout: 5000}),
-      page.locator('#today-refresh').click()
+      clickInMenu(page.locator('#today-refresh'))
     ]);
     await second.locator('#forget').click();
     await notice(page, 'удалены в другой вкладке');

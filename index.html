@@ -30,7 +30,6 @@ details{margin:14px 0}summary{cursor:pointer;color:var(--accent);width:fit-conte
 .search-reader .actions{align-items:center}.search-reader pre{max-height:40vh}.search-error{overflow-wrap:anywhere}
 #plan-select{min-height:44px}#today-plan{grid-column:1/-1}#today-plan-source{overflow-wrap:anywhere;white-space:normal}
 #handoff-queue{margin-top:14px}#handoff-filter,#handoff-record{min-height:44px}#handoff-record{width:100%}#handoff-result{overflow-wrap:anywhere}
-[data-complete],[data-reopen]{font-size:.86rem;padding:4px 10px;margin-inline-start:8px}
 #reader-content{overflow-wrap:anywhere;max-height:45vh;overflow:auto}#reader-content pre{max-height:none;margin:0}#reader-content h4{margin:.8rem 0 .2rem}#reader-content ul{padding-inline-start:1.5rem;margin:.3rem 0}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .connection-bar #connect[data-connected] { color:var(--muted); background:transparent; min-height:0; padding:0 4px; font-size:.85rem; opacity:1; }
 .connection-bar #connect[data-connected]::before { content:"✓ "; }
@@ -77,33 +76,98 @@ footer { margin-top:20px; font-size:.85rem; }
   .connection-bar:has(#connect[data-connected]) { gap:2px; }
   .connection-bar:has(#connect[data-connected]) .status:not(.error) { border:0; padding:0; font-size:.9rem; }
   #today .day-grid { margin-top:14px; }
-  #today .day-head .actions { display:flex; }
-  #today .day-head button { padding:8px 12px; }
+}
+body.first-visit :is(#today,#plans,#search,#library,#notes,footer),
+body.first-visit:not(.show-setup) #connection { display:none; }
+#welcome { margin-bottom:1rem; }
+#welcome-choices { max-width:40rem; margin:0 0 6px; }
+#welcome-choices .actions { margin:14px 0 4px; }
+button.quiet-button { background:transparent; color:var(--accent); padding:4px 0; font:inherit; text-align:start; }
+.masthead { margin-bottom:8px; padding-bottom:8px; }
+.masthead h1 { font-size:1.35rem; }
+.masthead small { font-size:.75rem; }
+.connection-bar { margin-bottom:10px; }
+.connection-bar:has(#connect[data-connected]) .status:not(.error) { border:0; padding:0; font-size:.85rem; }
+.day-head { flex-wrap:nowrap; }
+.day-head h2 { font-size:clamp(1.8rem,4vw,2.35rem); }
+.day-menu, .source-menu { margin:0; }
+.day-menu summary, .source-menu summary { display:list-item; min-height:44px; padding:9px 2px; }
+.day-menu { position:relative; }
+.day-menu-content { position:absolute; z-index:2; right:0; display:grid; min-width:11rem; padding:4px 12px; border:1px solid var(--line); border-radius:10px; background:var(--paper); }
+.day-focus { margin:14px 0 8px; display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:12px; align-items:baseline; }
+.day-focus h3 { font-size:.88rem; color:var(--muted); font-weight:500; }
+.day-focus .day-body { margin:0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; white-space:normal; }
+.day-focus .source-state { margin:0; }
+#today .day-focus .source-foot { grid-column:1/-1; align-items:center; padding:0; margin:0; gap:0 10px; }
+#today .day-focus .source-foot button, #today .day-focus .source-foot a, .day-focus .source-menu summary { font-size:.82rem; }
+.source-menu div { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
+.source-menu:not([data-selected]) > summary { display:none; }
+#today .source-menu summary { font-size:.88rem; }
+#today .source-foot { margin-top:4px; align-items:baseline; }
+.quick-actions { margin:8px 0 0; gap:8px; }
+.day-grid { grid-template-columns:minmax(0,1fr); gap:20px; margin-top:18px; align-items:start; }
+.day-grid:has(.day-side > :not([hidden])) { grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); }
+.day-side { display:grid; gap:16px; min-width:0; }
+.day-side:not(:has(> :not([hidden]))) { display:none; }
+.day-card > h3 { margin:0 0 .4rem; font-size:1.15rem; }
+.task-heading { display:flex; justify-content:space-between; flex-wrap:wrap; gap:0 8px; align-items:baseline; }
+.task-heading #today-task-find { margin:0; }
+.task-heading:has(#today-task-find[open]) { display:block; }
+.day-body li:has(> .task-check) { list-style:none; margin-inline-start:-1.2rem; padding:0; }
+.task-check { display:flex; align-items:center; gap:10px; min-height:44px; font-size:1rem; margin:0; cursor:pointer; }
+.task-check input { flex:none; width:19px; height:19px; margin:0; padding:0; accent-color:var(--accent); }
+.task-check input:checked + span { color:var(--muted); text-decoration:line-through; }
+#today-yesterday { margin:6px 0; }
+#today-yesterday summary { min-height:44px; padding:9px 0; }
+#today-yesterday ul { margin:0; padding-inline-start:1.3rem; overflow-wrap:anywhere; }
+#today-attention ul { list-style:none; padding-inline-start:0; }
+#today-attention li { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px; }
+#today-attention .attention-name { color:var(--accent); font-weight:600; text-align:start; overflow-wrap:anywhere; }
+#today-attention .attention-date { color:var(--muted); font-size:.85rem; }
+#today-attention li a { font-size:.86rem; }
+#today > [data-receipt] { margin-top:14px; border-top:1px solid var(--line); padding-top:6px; }
+@media(max-width:680px) {
+  main { padding-top:12px; }
+  .day-grid:has(.day-side > :not([hidden])) { grid-template-columns:minmax(0,1fr); }
+  .day-focus { gap:2px 8px; margin-top:8px; }
+  #today .day-card { padding-top:9px; }
 }
 </style>
-<script type="module" src="./web/app.js?v=0.29.0"></script>
-</head><body><main>
-<header class="masthead"><div><small>My Day · 0.29.0</small><h1>Мой день</h1></div><details class="page-menu" id="page-menu" open><summary>Разделы</summary><nav aria-label="Разделы страницы"><a href="#plans">Планы</a><a href="#search">Поиск</a><a href="#library">Мои заметки</a><a href="#connection">Подключение</a></nav></details></header>
+<script type="module" src="./web/app.js?v=0.30.0"></script>
+</head><body class="first-visit"><main>
+<header class="masthead"><div><small>My Day · 0.30.0</small><h1>Мой день</h1></div><details class="page-menu" id="page-menu" open><summary>Разделы</summary><nav aria-label="Разделы страницы"><a href="#today">Сегодня</a><a href="#plans">Планы</a><a href="#search">Поиск</a><a href="#library">Мои заметки</a><a href="#connection">Подключение</a></nav></details></header>
 <div class="connection-bar"><div id="status" class="status" role="status" aria-live="polite">Загружаем библиотеки Google…</div><button id="connect" disabled>Подключить Google Drive</button></div>
+<div id="welcome" hidden>
+  <section id="welcome-choices" aria-labelledby="welcome-title" hidden>
+    <h2 id="welcome-title" tabindex="-1">С чего начать?</h2>
+    <p>Выбери, что нужно сейчас. My Day попросит открыть соответствующий файл в Google Drive.</p>
+    <div class="actions"><button type="button" id="welcome-thought">Записать мысль</button><button type="button" class="secondary" id="welcome-tasks">Открыть дела</button></div>
+    <p id="welcome-picker-error" class="source-state error" role="status" hidden></p>
+    <button type="button" id="welcome-other" class="quiet-button">Планы и другие файлы</button>
+  </section>
+  <button type="button" id="welcome-settings" class="quiet-button" aria-controls="connection" aria-expanded="false">Настройки устройства</button>
+</div>
 <section id="today" aria-labelledby="today-title">
   <div class="day-head"><div><p class="day-date muted"><time id="today-date"></time><span class="visually-hidden"> · <span id="today-zone"></span></span></p><h2 id="today-title" tabindex="-1">Сегодня</h2></div>
-    <div class="actions"><button id="today-capture" aria-controls="today-capture-slot" aria-expanded="false" disabled>Записать мысль</button><button id="today-task-draft" type="button" class="secondary" aria-controls="task-entry" hidden disabled>К черновику дела</button><button id="today-refresh" class="secondary" disabled>Обновить обзор</button><button id="today-handoff" class="secondary" aria-controls="handoff-queue" hidden>К помощнику</button></div>
+    <details id="today-tools" class="day-menu"><summary>Ещё</summary><div class="day-menu-content"><button id="today-refresh" class="quiet-button" disabled>Обновить обзор</button><button id="today-handoff" class="quiet-button" aria-controls="handoff-queue" hidden>К помощнику</button></div></details>
   </div>
-  <div id="today-capture-slot" hidden><button id="today-capture-close" class="secondary" type="button">Свернуть</button></div>
-  <div data-receipt="thought" hidden><p class="meta" role="status"></p><button type="button" class="secondary" aria-controls="receipt-detail">Открыть запись</button></div>
-  <div class="day-grid">
-    <article id="today-context" class="day-card"><div class="source-head"><h3>Текущий фокус</h3></div>
-      <div data-body class="day-body"></div><p data-state class="meta muted source-state" role="status"></p>
-      <div class="source-foot"><button type="button" data-day-pick="Now.md" disabled>Выбрать Now.md</button><button type="button" data-day-reader="Now.md" aria-label="Открыть текущий фокус в My Day" hidden disabled>Открыть в My Day</button><a data-open hidden target="_blank" rel="noopener noreferrer">Открыть в Drive</a></div>
+    <article id="today-context" class="day-focus"><div class="source-head"><h3>Текущий фокус</h3></div>
+      <div data-body class="day-body"></div>
+      <div class="source-foot"><p data-state class="meta muted source-state" role="status"></p><button type="button" data-day-reader="Now.md" aria-label="Открыть текущий фокус в My Day" hidden disabled>Читать целиком</button><details class="source-menu"><summary>Источник фокуса</summary><div><button type="button" data-day-pick="Now.md" disabled>Выбрать Now.md</button><a data-open hidden target="_blank" rel="noopener noreferrer">Открыть в Drive ↗</a></div></details></div>
     </article>
-    <article id="today-tasks" class="day-card"><div class="source-head"><h3>Дела на сегодня</h3></div>
+  <div class="actions quick-actions"><button id="today-capture" aria-controls="today-capture-slot" aria-expanded="false" disabled>Записать мысль</button><button id="today-new-task" type="button" class="secondary" aria-controls="task-entry" disabled>Новое дело</button><button id="today-task-draft" type="button" class="secondary" aria-controls="task-entry" hidden disabled>К черновику дела</button></div>
+  <div id="today-capture-slot" hidden><button id="today-capture-close" class="secondary" type="button">Свернуть</button></div>
+  <div class="day-grid">
+    <article id="today-tasks" class="day-card"><div class="task-heading"><div class="source-head"><h3 tabindex="-1">Дела на сегодня</h3></div>
       <details id="today-task-find" hidden>
         <summary>Найти дело</summary>
         <label for="today-task-query">Слово или фраза</label>
         <input id="today-task-query" type="search" maxlength="200" autocomplete="off">
         <p id="today-task-matches" class="meta muted" role="status"></p>
       </details>
+      </div>
       <div data-body class="day-body"></div><p data-state class="meta muted source-state" role="status"></p>
+      <details id="today-yesterday" hidden><summary></summary><ul></ul></details>
       <details id="task-entry" hidden><summary>Новое дело</summary>
       <form id="task-add-form" hidden>
         <label for="task-text">Новое дело</label>
@@ -114,8 +178,9 @@ footer { margin-top:20px; font-size:.85rem; }
       </form>
       </details>
       <div data-receipt="task" hidden><p class="meta" role="status"></p><button type="button" class="secondary" aria-controls="receipt-detail">Открыть запись</button></div>
-      <div class="source-foot"><button type="button" data-day-pick="To Do now.md" disabled>Выбрать To Do now.md</button><button type="button" data-day-reader="To Do now.md" aria-label="Открыть список дел в My Day" hidden disabled>Открыть в My Day</button><a data-open hidden target="_blank" rel="noopener noreferrer">Открыть в Drive</a></div>
+      <div class="source-foot"><button type="button" data-day-reader="To Do now.md" aria-label="Открыть список дел в My Day" hidden disabled>Открыть список целиком</button><details class="source-menu"><summary>Источник дел</summary><div><button type="button" data-day-pick="To Do now.md" disabled>Выбрать To Do now.md</button><a data-open hidden target="_blank" rel="noopener noreferrer">Открыть в Drive ↗</a></div></details></div>
     </article>
+    <div class="day-side">
     <article id="today-attention" class="day-card" hidden>
       <h3>Требуют внимания</h3>
       <label for="today-attention-filter">Показать</label>
@@ -134,7 +199,9 @@ footer { margin-top:20px; font-size:.85rem; }
       <p id="today-plan-action" class="day-body" hidden></p><p id="today-plan-state" class="meta muted source-state" role="status"></p>
       <div class="source-foot"><button id="today-plan-open" type="button" disabled>Открыть план в My Day</button><a id="today-plan-link" hidden target="_blank" rel="noopener noreferrer">Открыть план в Drive</a></div>
     </article>
+    </div>
   </div>
+  <div data-receipt="thought" hidden><p class="meta" role="status"></p><button type="button" class="secondary" aria-controls="receipt-detail">Открыть запись</button> <button type="button" class="secondary" data-thought-task aria-controls="task-entry thought-task-choice">В дело</button></div>
 </section>
 <section id="plans" aria-labelledby="plans-title">
   <div class="source-head"><h2 id="plans-title">Планы</h2><span id="plan-source" class="meta muted"></span></div>
@@ -177,7 +244,7 @@ footer { margin-top:20px; font-size:.85rem; }
     <label for="key">Ограниченный браузерный ключ My Day Picker</label><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…">
     <label for="project">Номер проекта Google Cloud</label><input id="project" inputmode="numeric" autocomplete="off" value="327713401108">
   </details>
-  <div class="actions"><button id="disconnect" class="secondary" disabled>Отключиться</button><button id="forget" class="secondary" disabled>Забыть это устройство</button></div>
+  <div class="actions"><button id="welcome-continue" type="button" hidden>Продолжить выбор файла</button><button id="disconnect" class="secondary" disabled>Отключиться</button><button id="forget" class="secondary" disabled>Забыть это устройство</button></div>
 </section>
 <section id="library"><h2>Мои заметки</h2>
   <article id="note-reader" aria-labelledby="reader-title">
@@ -246,7 +313,7 @@ footer { margin-top:20px; font-size:.85rem; }
 </section>
 <div id="notes" class="grid">
   <button id="library-capture-back" class="secondary" type="button" hidden>Вернуть редактор в «Мои заметки»</button>
-  <section id="capture"><h2>Добавить мысль</h2><label id="target" for="thought">Текст мысли</label><textarea id="thought" autocomplete="off" maxlength="3000" disabled></textarea><div class="actions"><button id="save" disabled>Добавить в Drive</button><button id="discard" class="secondary" disabled>Очистить черновик</button></div><p id="draft" class="muted meta">Черновика нет.</p><div data-receipt="thought" hidden><p class="meta" role="status"></p><button type="button" class="secondary" aria-controls="receipt-detail">Открыть запись</button></div></section>
+  <section id="capture"><h2>Добавить мысль</h2><label id="target" for="thought">Текст мысли</label><textarea id="thought" autocomplete="off" maxlength="3000" disabled></textarea><div class="actions"><button id="save" disabled>Добавить в Drive</button><button id="discard" class="secondary" disabled>Очистить черновик</button></div><p id="draft" class="muted meta">Черновика нет.</p><div data-receipt="thought" hidden><p class="meta" role="status"></p><button type="button" class="secondary" aria-controls="receipt-detail">Открыть запись</button> <button type="button" class="secondary" data-thought-task aria-controls="task-entry thought-task-choice">В дело</button></div></section>
   <section><h2 id="preview-title">Содержимое файла</h2><p id="fresh" class="muted meta">Файл ещё не прочитан.</p>
     <pre id="preview" aria-labelledby="preview-title">Здесь появится текст из Drive.</pre>
     <button id="handoff-back" class="secondary" type="button" aria-controls="handoff-queue" hidden>К очереди мыслей</button>
@@ -274,8 +341,17 @@ footer { margin-top:20px; font-size:.85rem; }
     </div>
     <div class="actions">
       <button id="handoff-show-source" class="secondary" type="button" aria-controls="preview" hidden>Открыть мысль в заметке</button>
+      <button id="handoff-thought-task" class="secondary" type="button" data-thought-task aria-controls="task-entry thought-task-choice" hidden>В дело</button>
       <button id="handoff-show-answer" class="secondary" type="button" aria-controls="preview" hidden>Открыть ответ в заметке</button>
       <button id="handoff-open" class="secondary" aria-expanded="false" aria-controls="handoff-details">Разобрать последнюю запись</button>
+    </div>
+    <div id="thought-task-choice" hidden>
+      <div id="thought-task-field" hidden><label for="thought-task-text">Выбери фразу из мысли</label>
+        <textarea id="thought-task-text" rows="5" readonly aria-describedby="thought-task-state"></textarea>
+        <button id="thought-task-apply" type="button" class="secondary">В черновик дела</button>
+      </div>
+      <p id="thought-task-state" class="meta" role="status"></p>
+      <button id="thought-task-close" type="button" class="secondary">Закрыть</button>
     </div>
     <details id="handoff-task-phrase" hidden>
       <summary>Выбрать фразу для дела</summary>

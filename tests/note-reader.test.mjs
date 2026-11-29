@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, releaseLabel, saved} from './browser.mjs';
+import {fixture, firstFile, releaseLabel, saved, clickInMenu} from './browser.mjs';
 
 const live = process.env.MY_DAY_READER_SMOKE === 'live';
 const published = 'https://ltstripes.github.io/My-day-/';
@@ -27,7 +27,7 @@ async function prepare(t, personal = true) {
   await firstFile(page, personal);
   const pick = async (id, selector = '#reader-pick') => {
     await page.evaluate(value => { pickTest.id = value; }, id);
-    await page.locator(selector).click();
+    await clickInMenu(page.locator(selector));
   };
   const panel = page.locator('#reader-content');
   return {state, page, pick, panel};

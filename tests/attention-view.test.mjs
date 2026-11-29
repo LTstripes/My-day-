@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, releaseLabel} from './browser.mjs';
+import {fixture, firstFile, releaseLabel, clickInMenu} from './browser.mjs';
 
 const live = process.env.MY_DAY_ATTENTION_SMOKE === 'live';
 let browser;
@@ -45,11 +45,11 @@ test('Today reads only selected notes, refreshes an inactive date, and drops rev
   other.text = body('2026-11-26');
   other.version++;
   const from = state.mediaReads.length;
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await entry.filter({hasText:'Сегодня'}).waitFor();
   assert.equal(state.mediaReads.slice(from).filter(id => id === 'upcoming').length, 1);
   other.refusal = {status:403, reason:'insufficientFilePermissions'};
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await panel.getByRole('status').filter({hasText:'недоступна'}).waitFor();
   assert.equal(await panel.locator('a').count(), 0);
   assert.equal(await panel.getByRole('button').count(), 0);
@@ -85,7 +85,7 @@ test('attention orders overdue dates first and opens the selected namesake by id
   assert.equal(await link.getAttribute('href'), 'https://drive.google.com/open?id=note-4');
   assert.equal(await link.getAttribute('target'), '_blank');
   assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
-  const button = row.getByRole('button', {name:'Открыть в заметках: ' + name, exact:true});
+  const button = row.getByRole('button', {name:name + ' · note-4', exact:true});
   await button.focus();
   await button.press('Enter');
   assert.equal(await panel.getAttribute('data-opened'), 'note-4');
@@ -130,7 +130,7 @@ test('attention filters locally, keeps the chosen group across refresh and midni
   const east = state.files.get('east');
   east.text = text('2026-11-27');
   east.version++;
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await page.waitForFunction(() => !document.getElementById('today-refresh').disabled);
   await empty.filter({hasText:'Сегодня'}).waitFor();
   assert.equal(await filter.inputValue(), 'today');

@@ -70,13 +70,15 @@ export function* contentLines(markdown, forInsertion = false) {
   if (forInsertion && (fence || htmlEnd || commentEnd)) throw new Error('В заметке не закрыт блок кода или комментарий. Проверь файл перед добавлением.');
 }
 
-function dayHeading(title, isoDate) {
+function dayHeading(title, isoDate, explicitDateOnly = false) {
+  const datePattern = /(?:^|[^\d])(\d{4}-\d{2}-\d{2})(?!\d)/g;
+  const date = datePattern.exec(title);
+  if (explicitDateOnly && date) return date[1] === isoDate && !datePattern.test(title);
   const words = title.toLowerCase().match(/\p{L}+/gu) ?? [];
   if (words.some(word => ['вчера', 'завтра', 'позавчера', 'послезавтра'].includes(word))) return false;
-  const date = title.match(/(?:^|[^\d])(\d{4}-\d{2}-\d{2})(?!\d)/);
   if (date) return date[1] === isoDate;
   const today = words.indexOf('сегодня');
-  return today === -1 ? undefined : words[today - 1] !== 'не';
+  return today === -1 ? undefined : !explicitDateOnly && words[today - 1] !== 'не';
 }
 
 function openCheckbox(text) {
@@ -120,19 +122,20 @@ export function firstPlanAction(markdown) {
   return null;
 }
 
-export function todayTasks(markdown, isoDate) {
+function tasksForDate(markdown, isoDate, explicitDateOnly) {
   const sections = [];
   const day = {items: [], unsupported: false};
   const undated = {items: [], unsupported: false};
   let selected = false;
-  let scope = undated;
+  const fallback = explicitDateOnly ? null : undated;
+  let scope = fallback;
   for (const {text, literal, lineIndex} of contentLines(markdown)) {
     if (literal) continue;
     const heading = headingPattern.exec(text);
     if (heading) {
       sections.length = heading[1].length - 1;
-      sections.push(dayHeading(heading[2], isoDate));
-      scope = sections.includes(false) ? null : sections.includes(true) ? day : undated;
+      sections.push(dayHeading(heading[2], isoDate, explicitDateOnly));
+      scope = sections.includes(false) ? null : sections.includes(true) ? day : fallback;
       if (scope === day) selected = true;
       continue;
     }
@@ -145,6 +148,14 @@ export function todayTasks(markdown, isoDate) {
     }
   }
   return {...(selected ? day : undated), selected};
+}
+
+export function todayTasks(markdown, isoDate) {
+  return tasksForDate(markdown, isoDate, false);
+}
+
+export function openTasksOnDate(markdown, isoDate) {
+  return tasksForDate(markdown, isoDate, true).items.filter(entry => entry.kind === 'open');
 }
 
 // Insert into a heading's own body, before its first subheading or the next

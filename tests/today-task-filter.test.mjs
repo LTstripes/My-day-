@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, releaseLabel, saved} from './browser.mjs';
+import {fixture, firstFile, releaseLabel, saved, clickInMenu} from './browser.mjs';
 
 const live = process.env.MY_DAY_TASK_FILTER_SMOKE === 'live';
 const site = 'https://ltstripes.github.io/My-day-/';
@@ -11,7 +11,7 @@ after(async () => { await browser?.close(); });
 
 async function pick(page, id) {
   await page.evaluate(value => { pickTest.id = value; }, id);
-  await page.locator('[data-day-pick="To Do now.md"]').click();
+  await clickInMenu(page.locator('[data-day-pick="To Do now.md"]'));
 }
 
 async function setup(t, text, timed = false) {
@@ -79,8 +79,8 @@ test('filtered checkbox actions use the original lines and ordinary refresh keep
   await find.locator('summary').click();
   await query.fill('паром');
   await body.locator('summary').click();
-  await body.getByRole('button', {name:'Вернуть в дела — Паром'}).click();
-  const complete = body.getByRole('button', {name:'Выполнено — Паром'});
+  await body.getByRole('checkbox', {name:'Паром', checked:true}).click();
+  const complete = body.getByRole('checkbox', {name:'Паром', checked:false});
   await complete.waitFor();
   assert.equal(tasks.text, original.replace('[X]', '[ ]'));
   await complete.click();
@@ -89,7 +89,7 @@ test('filtered checkbox actions use the original lines and ordinary refresh keep
   assert.equal(state.patches, 2);
   tasks.text = tasks.text.replace('Билет', 'Билет на паром');
   tasks.version++;
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await matches.filter({hasText:'Найдено: 2 из 2.'}).waitFor();
   assert.equal(await query.inputValue(), 'паром');
   assert.equal(state.patches, 2);
@@ -119,12 +119,12 @@ test('switching day, source, access or session clears the private filter', async
   await reset();
   await filter('Другой');
   second.refusal = {status:403, reason:'appNotAuthorizedToFile'};
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await find.waitFor({state:'hidden'});
   await reset();
   assert.equal(await body.textContent(), '');
   delete second.refusal;
-  await page.locator('#today-refresh').click();
+  await clickInMenu(page.locator('#today-refresh'));
   await filter('Список');
   await page.locator('#disconnect').click();
   await find.waitFor({state:'hidden'});
