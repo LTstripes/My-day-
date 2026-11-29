@@ -36,6 +36,7 @@ test('older named Markdown sources retain their name without becoming a writer o
   const old = {version: 1, fileIds: ['old-test', 'other', 'guide', 'bad'],
     noteNames: {other: 'Дневник.md', guide: 'Справка.MD', bad: 'broken.pdf'}, activeId: 'guide'};
   const device = restore(old);
+  assert.deepEqual(device.pinnedNoteIds, []);
   assert.deepEqual(device.fileIds, ['old-test']);
   assert.equal(device.noteNames['old-test'], TEST_FILE);
   assert.deepEqual(device.notes, [{id: 'other', name: 'Дневник.md'}, {id: 'guide', name: 'Справка.MD'}]);
@@ -57,6 +58,21 @@ test('reader storage retains only source identities, including equal filenames w
   assert.equal(device.readerId, 'same');
   assert.equal(device.activeId, null);
   assert.deepEqual(device.fileIds, []);
+});
+
+test('pinned notes retain their order and exact IDs among selected reader sources', () => {
+  const profile = {...newDevice(), fileIds: ['inbox'], noteNames: {inbox: INBOX},
+    notes: [{id: 'first', name: 'Список.md'}, {id: 'second', name: 'Список.md'}],
+    plans: [{id: 'plan', name: 'План.md'}], pinnedPlanId: 'plan',
+    pinnedNoteIds: ['second', 'first', 'second', 'missing', 'plan', 'inbox', {id: 'first'}]};
+  const device = restore(profile);
+  assert.deepEqual(device.pinnedNoteIds, ['second', 'first']);
+  assert.deepEqual(restore(device), device);
+  const removed = withoutSource(device, 'second');
+  assert.deepEqual(removed.pinnedNoteIds, ['first']);
+  assert.equal(removed.pinnedPlanId, 'plan');
+  assert.deepEqual(withoutSource(removed, 'first').pinnedNoteIds, []);
+  assert.deepEqual(restore({...profile, pinnedNoteIds: 'first'}).pinnedNoteIds, []);
 });
 
 function readFile(name, content, {before = {}, after = {}} = {}) {
