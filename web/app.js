@@ -1,5 +1,5 @@
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.14.0';
-import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.22.0';
+import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.29.0';
 import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.18.1';
 import {initReturnLink} from './return-link.js?v=0.20.0';
 import {initNoteReader} from './note-reader.js?v=0.28.0';
@@ -592,6 +592,7 @@ function sourcesFor(device) {
   return files;
 }
 function syncSearchFiles() {
+  renderPinnedNotes();
   attention.setSources(device.notes ?? []);
   const files = [...sourcesFor(device).values()];
   search.setFiles(files);
@@ -684,6 +685,7 @@ function updateAttentionButtons() {
 }
 function readerSelectionChanged() {
   $('reader-save-status').textContent = '';
+  updateNotePin();
   renderAttentionEditor();
   updateAttentionButtons();
   updateViewSaveButton();
@@ -737,6 +739,9 @@ function controls() {
   $('plan-pick').disabled = $('pick').disabled || !navigator.onLine;
   $('reader-pick').disabled = $('plan-pick').disabled || storageFault;
   $('reader-select').disabled = $('reader-name-filter').disabled = locked || !connected || !navigator.onLine || storageFault;
+  updateNotePin();
+  $('today-pinned-notes').hidden = !connected || !$('today-note-links').childElementCount;
+  for (const button of $('today-note-links').children) button.disabled = $('reader-select').disabled;
   $('today-plan-open').disabled = $('reader-select').disabled || !device.pinnedPlanId;
   for (const button of dayReaderButtons) {
     button.hidden = !preferredFile(device, button.dataset.dayReader);
@@ -1271,6 +1276,49 @@ $('reader-refresh').onclick = () => run(() => readReader(), 'reader');
 function readerNote(id, name) {
   return device.notes?.some(note => note.id === id && note.name === name);
 }
+function updateNotePin() {
+  const button = $('reader-pin-note');
+  const meta = reader.opened()?.meta;
+  button.hidden = !meta || meta.id !== device.readerId || !readerNote(meta.id, meta.name);
+  button.disabled = button.hidden || $('reader-select').disabled;
+  button.textContent = device.pinnedNoteIds.includes(meta?.id) ? 'Убрать с «Сегодня»' : 'Закрепить на «Сегодня»';
+}
+function renderPinnedNotes() {
+  const links = $('today-note-links');
+  const notes = new Map((device.notes ?? []).map(note => [note.id, note]));
+  const existing = new Map(Array.from(links.children, button => [button.dataset.noteId, button]));
+  let position = 0;
+  for (const id of device.pinnedNoteIds) {
+    const note = notes.get(id);
+    if (!note) continue;
+    let button = existing.get(id);
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary';
+      button.dataset.noteId = id;
+      button.onclick = () => openContextReader(device.notes.find(item => item.id === id),
+        () => $('today-note-links').querySelector('[data-note-id="' + CSS.escape(id) + '"]'));
+    }
+    const duplicate = device.notes.some(other => other.id !== id && other.name === note.name);
+    button.textContent = duplicate ? note.name + ' · ID ' + id : note.name;
+    if (links.children[position] !== button) links.insertBefore(button, links.children[position] ?? null);
+    existing.delete(id);
+    position++;
+  }
+  for (const button of existing.values()) button.remove();
+}
+$('reader-pin-note').onclick = () => {
+  const button = $('reader-pin-note');
+  if (button.hidden || button.disabled) return;
+  const id = reader.opened().meta.id;
+  const previous = device;
+  const pins = device.pinnedNoteIds;
+  device = {...device, pinnedNoteIds: pins.includes(id) ? pins.filter(pin => pin !== id) : [...pins, id]};
+  if (!persist()) device = previous;
+  renderPinnedNotes();
+  controls();
+};
 function openContextReader(source, origin, fromSearch = false) {
   if (!source || $('reader-select').disabled) return;
   readerBackHash = fromSearch ? '#search' : '#today';

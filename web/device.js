@@ -11,7 +11,7 @@ export const validMarkdownName = value => typeof value === 'string' && /\.md$/i.
 
 export function newDevice() {
   return {version: 1, pickerKey: '', project: DEFAULT_PROJECT, fileIds: [], noteNames: Object.create(null),
-    preferredIds: {}, activeId: null, draft: null};
+    preferredIds: {}, pinnedNoteIds: [], activeId: null, draft: null};
 }
 
 export function preferredFile(device, name) {
@@ -101,6 +101,9 @@ function normalizeDevice(saved) {
   }
   if (notes.size) {
     device.notes = [...notes.values()];
+    if (Array.isArray(saved.pinnedNoteIds)) {
+      device.pinnedNoteIds = [...new Set(saved.pinnedNoteIds.filter(id => notes.has(id)))];
+    }
     const selection = saved.readerId ?? saved.activeId;
     device.readerId = notes.has(selection) ? selection : device.notes[0].id;
   }
