@@ -54,11 +54,14 @@ export function withoutSource(device, id) {
   });
 }
 
-function markdownSources(records) {
+function markdownSources(records, withSections = false) {
   const sources = new Map();
   for (const entry of Array.isArray(records) ? records : []) {
     if (validId(entry?.id) && validMarkdownName(entry.name)) {
-      sources.set(entry.id, {id: entry.id, name: entry.name});
+      const note = {id: entry.id, name: entry.name};
+      if (withSections && (['projects', 'review'].includes(entry.section) ||
+          (entry.section === 'ideas' && entry.name === 'To Do then.md'))) note.section = entry.section;
+      sources.set(entry.id, note);
     }
   }
   return sources;
@@ -82,7 +85,7 @@ function normalizeDevice(saved) {
     device.plan = plans.get(saved.plan?.id) ?? device.plans[0];
     if (plans.has(saved.pinnedPlanId)) device.pinnedPlanId = saved.pinnedPlanId;
   }
-  const notes = markdownSources(saved.notes);
+  const notes = markdownSources(saved.notes, true);
   const roleIds = new Set(saved.fileIds.filter(validId));
   device.draft = readDraft(saved.draft);
   if (saved.draft != null && !device.draft) throw new Error('Не удалось прочитать сохранённый черновик.');

@@ -1,13 +1,14 @@
+import {initDashboard} from './dashboard.js?v=0.31.0';
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.14.0';
-import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.29.0';
+import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.31.0';
 import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.18.1';
 import {initReturnLink} from './return-link.js?v=0.20.0';
 import {initNoteReader} from './note-reader.js?v=0.28.0';
 import {saveAttention, saveView} from './save-view.js?v=0.18.0';
-import {attentionDate, initAttention} from './attention.js?v=0.30.0';
+import {attentionDate, initAttention} from './attention.js?v=0.31.0';
 import {addTask, completeTask, reopenTask} from './complete-task.js?v=0.23.0';
 import {firstPlanAction, insertTask} from './today.js?v=0.30.0';
-import {clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.30.0';
+import {clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.31.0';
 import {initTaskEntry, initThoughtTransfer} from './task-entry.js?v=0.30.0';
 import {initNoteSearch} from './search-view.js?v=0.26.0';
 import {buildHandoffHistory} from './handoff.js?v=0.30.0';
@@ -19,13 +20,9 @@ const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const $ = id => document.getElementById(id);
 const dayReaderButtons = document.querySelectorAll('[data-day-reader]');
 const taskDraftShortcuts = [$('today-task-draft'), $('search-task-draft')];
-const compactScreen = window.matchMedia('(max-width: 680px)');
-$('page-menu').open = !compactScreen.matches;
-compactScreen.addEventListener('change', event => { $('page-menu').open = !event.matches; });
 $('page-menu').addEventListener('click', event => {
   const link = event.target.closest('a');
   if (!link) return;
-  if (compactScreen.matches) $('page-menu').open = false;
   if (link.hash === '#connection') showFirstSettings(true);
   else if (firstVisit()) showWorkspace();
 });
@@ -41,7 +38,18 @@ let hiddenSince = null, overviewDue = false;
 const planReads = new Map();
 const planCards = new Map();
 let resuming = false;
-const attention = initAttention($('today-attention'), openAttentionNote);
+const dashboard = initDashboard({
+  pick: section => chooseFile(section === 'ideas' ? 'To Do then.md' : undefined, section),
+  open: openContextReader,
+  detach: id => {
+    const previous = device;
+    device = {...device, notes: device.notes.map(note => note.id === id ? {id, name: note.name} : note)};
+    if (!persist()) device = previous;
+    syncSearchFiles();
+    controls();
+  }
+});
+const attention = initAttention($('today-attention'), openAttentionNote, dashboard);
 const reader = initNoteReader(readerSelectionChanged);
 const readerReturn = initReturnLink($('reader-back'));
 let readerBackHash = '#today';
@@ -612,7 +620,7 @@ function savePlanSelection(plan, plans) {
 function readPlans(ids) {
   return Promise.all([...new Set(ids.filter(Boolean))].map(id => readPlan(id)));
 }
-async function readReader(id = device.readerId, selecting = false, expectedName) {
+async function readReader(id = device.readerId, selecting = false, expectedName, section) {
   if (!id) return;
   const current = session, attempt = {};
   const known = sourcesFor(device).get(id);
@@ -629,6 +637,13 @@ async function readReader(id = device.readerId, selecting = false, expectedName)
       const note = {id, name: result.meta.name};
       const notes = [...(device.notes ?? [])];
       const index = notes.findIndex(other => other.id === id);
+      const role = section ?? notes[index]?.section;
+      if (role) note.section = role;
+      if (section && section !== 'projects') {
+        for (const [i, other] of notes.entries()) {
+          if (other.section === section) notes[i] = {id: other.id, name: other.name};
+        }
+      }
       if (index < 0) notes.push(note);
       else notes[index] = note;
       const previous = device;
@@ -828,6 +843,7 @@ function controls() {
   $('plan-pick').disabled = $('pick').disabled || !navigator.onLine;
   $('reader-pick').disabled = $('plan-pick').disabled || storageFault;
   $('reader-select').disabled = $('reader-name-filter').disabled = locked || !connected || !navigator.onLine || storageFault;
+  dashboard.controls($('reader-pick').disabled, $('reader-select').disabled);
   updateNotePin();
   $('today-pinned-notes').hidden = !connected || !$('today-note-links').childElementCount;
   for (const button of $('today-note-links').children) button.disabled = $('reader-select').disabled;
@@ -1307,6 +1323,14 @@ function chooseFile(expectedName, purpose = 'note') {
         if (action === google.picker.Action.CANCEL) return;
         const id = data[google.picker.Response.DOCUMENTS]?.[0]?.[google.picker.Document.ID];
         if (!validId(id)) { status('Google не вернул ID файла.', true); return; }
+        if (['projects', 'review', 'ideas'].includes(purpose)) {
+          readerReturn.clear();
+          run(async () => {
+            const ok = await readReader(id, true, expectedName, purpose);
+            if (current === session) dashboard.feedback(purpose, ok ? '' : $('reader-state').textContent);
+          }, 'reader');
+          return;
+        }
         if (purpose === 'reader') { readerReturn.clear(); run(() => readReader(id, true), 'reader'); return; }
         if (purpose === 'plan') { run(() => readPlan(id, true), 'plan'); return; }
         const forDay = expectedName === NOW || expectedName === TASKS;

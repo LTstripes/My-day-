@@ -7,17 +7,15 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
-test('navigation opens from the phone header and remains visible on a wider screen', async t => {
+test('navigation stays accessible on phone and desktop', async t => {
   const {open} = await fixture(browser, t, {viewport:{width:360,height:800}});
   const page = await open();
   const menu = page.locator('#page-menu');
-  const library = menu.getByRole('link', {name:'Мои заметки'});
-  assert.equal(await library.isVisible(), false);
-  await menu.locator('summary').focus();
-  await page.keyboard.press('Enter');
+  const library = menu.getByRole('link', {name:'Заметки'});
+  await library.waitFor();
   await library.click();
   assert.equal(new URL(page.url()).hash, '#library');
-  assert.equal(await library.isVisible(), false);
+  assert.equal(await library.isVisible(), true);
   await page.setViewportSize({width:1024,height:800});
   await library.waitFor();
 });
@@ -147,5 +145,44 @@ test('forgetting in a second tab cancels an outstanding Today Inbox selection', 
   await page.waitForFunction(() => !document.getElementById('connect').disabled);
   await inLibrary(page);
   assert.equal(await page.locator('#thought').isDisabled(), true);
+  assert.equal(state.patches, 0);
+});
+
+test('dashboard binds by id, reloads selected files and keeps future plans separate from today', async t => {
+  const {open, state, ctx} = await fixture(browser, t);
+  const page = await open();
+  await page.clock.setFixedTime(new Date('2026-12-19T12:00:00'));
+  await page.reload();
+  await firstFile(page, true);
+  async function pick(selector, id, name, text) {
+    state.files.set(id, {name, text, version:1});
+    await page.evaluate(value => { pickTest.id = value; }, id);
+    await page.locator(selector).click();
+    await page.locator('#reader-pick:enabled').waitFor();
+  }
+  await pick('[data-day-pick="To Do now.md"]', 'list', 'To Do now.md', '- Сегодня\n## 2026-12-20\n- [ ] Завтра на каток');
+  assert.match(await page.locator('#agenda').innerText(), /Завтра на каток/);
+  assert.doesNotMatch(await page.locator('#today-tasks').innerText(), /Завтра на каток/);
+  await pick('[data-section=ideas]', 'ideas', 'To Do then.md', '- Маршрут\n- [x] Закрыто');
+  await pick('[data-section=review]', 'review', 'Архив.md', 'Исходное\n## Разбор 19.12\nИтог дня');
+  await pick('[data-section=projects]', 'one', 'Поездка.md', 'Первый');
+  await pick('[data-section=projects]', 'two', 'Поездка.md', 'Второй');
+  await page.reload();
+  await page.locator('#connect').click();
+  await page.locator('#projects').getByText('Первый').waitFor();
+  assert.doesNotMatch(await page.locator('#ideas').innerText(), /Закрыто/);
+  assert.match(await page.locator('#ideas').innerText(), /Маршрут/);
+  assert.match(await page.locator('#review').innerText(), /Итог дня/);
+  assert.doesNotMatch(await page.locator('#review').innerText(), /Исходное/);
+  const link = page.locator('#projects .card-link').filter({hasText:'one'});
+  await link.click();
+  await page.locator('#reader-link[href$="=one"]').waitFor();
+  await page.locator('#reader-back').click();
+  assert(await link.evaluate(el => el === document.activeElement));
+  await page.locator('#projects .detach').first().click();
+  assert.doesNotMatch(await page.locator('#projects').innerText(), /Первый/);
+  assert.match(await page.locator('#projects').innerText(), /Второй/);
+  await ctx.setOffline(true);
+  await page.locator('#projects').getByText('Второй').waitFor({state:'hidden'});
   assert.equal(state.patches, 0);
 });

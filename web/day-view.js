@@ -1,6 +1,6 @@
 import {NOW, TASKS} from './core.js?v=0.14.0';
 import {preferredFile} from './device.js?v=0.15.0';
-import {nowContext, openTasksOnDate, todayTasks} from './today.js?v=0.30.0';
+import {nowContext, openTasksOnDate, tasksForDate, todayTasks} from './today.js?v=0.31.0';
 
 const panels = new Map([
   [NOW, {element: document.getElementById('today-context')}],
@@ -138,6 +138,69 @@ function renderYesterday(content, sameList) {
   });
 }
 
+const week = document.querySelector('#week .week');
+const agenda = document.getElementById('agenda');
+let weekOffset = 0, selectedDay = 0, weekDate, weekContent;
+
+function showWeek(content, reset = false) {
+  if (reset && weekDate === localDate && weekContent === content) return;
+  if (weekDate !== localDate) {
+    weekOffset = 0;
+    selectedDay = 1;
+  }
+  weekDate = localDate;
+  weekContent = content;
+  const focused = week.contains(document.activeElement);
+  week.replaceChildren();
+  agenda.replaceChildren();
+  for (let i = 0; i < 7; i++) {
+    const offset = weekOffset + i;
+    const date = new Date(localDate + 'T12:00:00');
+    date.setDate(date.getDate() + offset);
+    const iso = calendarDate(date);
+    const rows = content ? tasksForDate(content, iso, offset !== 0).items.filter(item => item.kind !== 'done') : [];
+    const button = document.createElement('button');
+    button.className = 'day';
+    button.textContent = date.toLocaleDateString('ru-RU', {weekday: 'short'});
+    const number = document.createElement('strong');
+    number.textContent = date.getDate();
+    const marker = document.createElement('small');
+    if (rows.length) marker.className = 'dot';
+    button.append(number, marker);
+    const label = date.toLocaleDateString('ru-RU', {day: 'numeric', month: 'long'});
+    button.setAttribute('aria-label', label + (rows.length ? ' · ' + rows.length : ''));
+    button.setAttribute('aria-pressed', String(i === selectedDay));
+    button.onclick = () => { selectedDay = i; showWeek(content); };
+    week.append(button);
+    if (i !== selectedDay) continue;
+    if (focused) button.focus({preventScroll: true});
+    const title = document.createElement('strong');
+    title.textContent = (offset === 0 ? 'Сегодня, ' : offset === 1 ? 'Завтра, ' : '') + label;
+    agenda.append(title);
+    if (rows.length) {
+      const list = document.createElement('ul');
+      for (const entry of rows) {
+        const item = document.createElement('li');
+        item.textContent = entry.text;
+        list.append(item);
+      }
+      agenda.append(list);
+    } else {
+      const message = document.createElement('p');
+      message.textContent = content == null ? 'Для расписания открой To Do now.md.' :
+        'Нет открытых дел. Для плана на эту дату добавь в To Do now заголовок ## ' + iso + ' и список под ним.';
+      agenda.append(message);
+    }
+  }
+}
+
+for (const [id, delta] of [['prev-week', -7], ['next-week', 7]]) {
+  document.getElementById(id).onclick = () => {
+    weekOffset += delta;
+    showWeek(weekContent);
+  };
+}
+
 function render(name, panel) {
   const {element, id, content, readAt, error} = panel;
   const body = element.querySelector('[data-body]');
@@ -150,6 +213,7 @@ function render(name, panel) {
   const keepFocus = sameList && previous.contains(document.activeElement);
   body.replaceChildren();
   if (name === TASKS) {
+    if (localDate) showWeek(error ? null : content, true);
     heading.textContent = 'Дела на сегодня';
     const sameSourceDay = content != null && panel.filterDate === localDate && panel.filterFile === id;
     if (!sameSourceDay || panel.yesterdayText !== content) {
@@ -169,7 +233,8 @@ function render(name, panel) {
   }
   if (content != null) {
     if (name === NOW) {
-      body.textContent = nowContext(content) || 'В заметке пока нет текста.';
+      const focus = content.split(/^##[ \t]+Что сейчас важно[^\n]*\n/im)[1]?.split(/^#{1,2} /m)[0];
+      body.textContent = nowContext(focus || content) || 'В заметке пока нет текста.';
     } else {
       const {items, selected, unsupported} = todayTasks(content, localDate);
       heading.textContent = selected ? 'Дела на сегодня' : 'Список дел';
