@@ -547,3 +547,108 @@ test('ideas exclude history descendants but keep namesakes and recheck before dr
   assert.ok(!(await saved(page)).taskDraft);
   assert.equal(state.patches,0);
 });
+
+test('Drive follows the active tab through cancellation and login without reopening the picker', async t => {
+  const {page,go,pick,ctx,state} = await setup(t);
+  await go('projects');
+  await pick('[data-section=projects]', 'project-a', 'Мост.md', 'Место встречи');
+  await go('ideas');
+  await pick('[data-section=ideas]', 'ideas-a', 'To Do then.md', '- Экскурсия');
+  await page.locator('#ideas li button').click();
+  await page.locator('#task-text').fill('Моя экскурсия');
+  const other = await ctx.newPage();
+  other.setDefaultTimeout(6000);
+  await other.goto(new URL('#ideas',page.url()).href);
+  await other.locator('#status').filter({hasText:'идеи'}).waitFor();
+  for (const [name,hint] of [['today','мысль'],['week','неделю'],['projects','проектов']]) {
+    await other.locator('nav a[href="#'+name+'"]').press('Enter');
+    await other.locator('#status').filter({hasText:hint}).waitFor();
+  }
+  await other.evaluate(() => gis.cancel = true);
+  await other.locator('#connect').press('Enter');
+  await other.locator('nav a[href="#ideas"]').press('Enter');
+  await other.locator('#status.error').filter({hasText:'закрыто'}).waitFor();
+  await other.locator('nav a[href="#projects"]').press('Enter');
+  await other.locator('#page-menu a[href="#connection"]').click();
+  await other.evaluate(() => gis.cancel = false);
+  await other.locator('#connect').click();
+  await other.locator('#projects').getByText('Место встречи').waitFor();
+  assert.equal(await other.evaluate(() => pickTest.opens),0);
+  assert.equal((await saved(other)).taskDraft.text,'Моя экскурсия');
+  state.files.get('project-a').refusal = {status:401};
+  await other.locator('#projects .card-link').click();
+  await other.locator('#status.error').waitFor();
+  await other.locator('nav a[href="#projects"]').click();
+  assert.equal(await other.locator('#projects [data-cards]').isVisible(),false);
+  delete state.files.get('project-a').refusal;
+  await other.locator('#connect').click();
+  await other.locator('#projects').getByText('Место встречи').waitFor();
+  assert.equal((await saved(other)).taskDraft.text,'Моя экскурсия');
+  assert.equal(state.patches,0);
+});
+
+test('undo restores only this project and rereads it, including failure and retry', async t => {
+  const {page,go,pick,state} = await setup(t);
+  await go('projects');
+  const file = await pick('[data-section=projects]','project-a','Река.md','Берег '.repeat(60));
+  await page.locator('#projects').getByText('Читать полностью →').waitFor();
+  await page.locator('#projects .detach').press('Enter');
+  assert.equal(await page.locator('[data-undo]:focus').count(),1);
+  await pick('[data-section=projects]','project-b','Озеро.md','Второй проект');
+  file.refusal = {status:404};
+  await page.locator('[data-undo]').press('Enter');
+  await page.locator('#projects').getByText(/Нет доступа к файлу/).waitFor();
+  assert.doesNotMatch(await page.locator('#projects').innerText(),/Берег/);
+  delete file.refusal;
+  file.text = 'Новый маршрут';
+  file.version++;
+  await page.locator('#projects .retry-card').click();
+  await page.locator('#projects').getByText('Новый маршрут').waitFor();
+  assert.match(await page.locator('#projects').innerText(),/Второй проект/);
+  assert.equal((await saved(page)).notes.filter(n => n.section === 'projects').length,2);
+  assert.equal(state.patches,0);
+});
+
+test('week keeps independent read times, refuses late events and retries just the failed source', async t => {
+  const {page,ctx,go,tasks,state} = await setup(t);
+  let fail = false, calls = 0, release;
+  await ctx.route('https://www.googleapis.com/calendar/v3/**',async route => {
+    const headers = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET, OPTIONS'};
+    if (route.request().method() === 'OPTIONS') return route.fulfill({status:204,headers});
+    calls++;
+    if (calls === 1) await new Promise(resolve => release = resolve);
+    return route.fulfill({headers,status:fail ? 503 : 200,json:{items:[{summary:'Встреча',start:{date:'2026-12-19'},end:{date:'2026-12-20'}}]}});
+  });
+  await go('week');
+  const stamp = page.locator('#agenda-task-status');
+  await stamp.filter({hasText:'12:00'}).waitFor();
+  await page.locator('#calendar-connect').click();
+  await page.locator('#calendar-status').filter({hasText:'Загружаю'}).waitFor();
+  await page.locator('#next-week').click();
+  await page.locator('#calendar-status').filter({hasText:'12:00'}).waitFor();
+  release();
+  await page.locator('#back-today').click();
+  await page.locator('.appointment').waitFor();
+  await ctx.clock.setFixedTime(new Date('2026-12-19T12:05:00'));
+  tasks.refusal = {status:503};
+  await go('today');
+  await clickInMenu(page.locator('#today-refresh'));
+  await page.locator('#status.error').waitFor();
+  await go('week');
+  await stamp.filter({hasText:/12:00.*устарев/}).waitFor();
+  assert.equal(await page.locator('.appointment').count(),1);
+  const before = calls;
+  delete tasks.refusal;
+  await page.locator('#agenda-retry').click();
+  await stamp.filter({hasText:'12:05'}).waitFor();
+  assert.equal(calls,before);
+  assert.equal(await page.locator('#status.error').count(),0);
+  const reads = state.mediaReads.length;
+  fail = true;
+  await page.locator('#calendar-connect').click();
+  await page.locator('#calendar-status').filter({hasText:/12:05.*Не удалось/}).waitFor();
+  assert.equal(await page.locator('.appointment').count(),0);
+  await page.locator('.week .day').nth(1).click();
+  await page.locator('#agenda').getByText('Поездка').waitFor();
+  assert.equal(state.mediaReads.length,reads);
+});

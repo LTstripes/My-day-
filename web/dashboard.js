@@ -40,14 +40,14 @@ function preview(content, section) {
     for (const line of contentLines(content)) {
       if (line.literal || /^\s*(#|<!--)/.test(line.text) || !line.text.trim()) continue;
       text += ' ' + line.text.trim().replace(/^[-*]\s+(\[.\]\s+)?/, '');
-      if (text.length > 160) break;
+      if (text.length > 240) break;
     }
     text = text.trim();
   }
-  return {rows:[text.length > 240 ? text.slice(0, 239) + '…' : text || 'Открыть заметку целиком']};
+  return {truncated:text.length > 240, rows:[text.length > 240 ? text.slice(0, 239) + '…' : text || 'Открыть заметку целиком']};
 }
 
-export function initDashboard({pick, open, detach, planIdea, planRelease, onRelease}) {
+export function initDashboard({onView, pick, open, detach, restore, retry, planIdea, planRelease, onRelease}) {
   document.querySelector('.hero').insertAdjacentHTML('afterbegin', scene());
   const theme = $('theme');
   function setTheme(dark) {
@@ -63,7 +63,9 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
     const key = location.hash.slice(1);
     const page = aliases.get(key) ?? (pages.includes(key) ? key : 'today');
     const full = new URLSearchParams(location.search).get('layout') === 'full';
+    const previous = document.body.dataset.view;
     document.body.dataset.view = full ? 'full' : page;
+    if (previous) onView(document.body.dataset.view);
     layout.textContent = full ? 'Разделить по вкладкам' : 'Все разделы на одной странице';
     for (const link of document.querySelectorAll('#page-menu a:not(.brand)')) {
       if (link.hash === '#' + (page === 'notes' ? 'library' : page)) link.setAttribute('aria-current', 'page');
@@ -95,6 +97,36 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
     projects: 'Выбери заметку из папки Project. Можно добавить несколько проектов.'
   };
   const cards = new Map();
+  // Only keep the detached binding, never a copy of the note or the whole device.
+  const removed = new Map();
+  function unbind(note) {
+    if (!detach(note)) return;
+    removed.set(note.id, note);
+    render(note.section);
+    undoButton(note.id)?.focus();
+  }
+  function undoButton(id) {
+    return [...document.querySelectorAll('[data-undo]')].find(button => button.dataset.undo === id);
+  }
+  function showUndo(section, panel) {
+    for (const note of removed.values()) {
+      if (note.section !== section) continue;
+      const radar = section === 'projects' && note.name === RADAR;
+      const row = element('p', '«' + note.name + '» убрана из раздела. Файл в Drive не изменён. ');
+      row.setAttribute('role', 'status');
+      const button = element('button', 'Вернуть');
+      button.dataset.undo = note.id;
+      button.onclick = async () => {
+        if (!restore(note)) return;
+        await retry(note.id);
+        const target = radar ? $('radar-sources').querySelector('button') :
+          [...panel.querySelectorAll('.card-link')].find(b => b.dataset.source === note.id);
+        target?.focus();
+      };
+      row.append(button);
+      (radar ? $('radar-sources') : panel).append(row);
+    }
+  }
   let sources = [], pickDisabled = true, openDisabled = true;
   const buttons = document.querySelectorAll('[data-section]');
   for (const button of buttons) button.onclick = () => pick(button.dataset.section);
@@ -137,7 +169,7 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
       view.onclick = () => open(note, () => links.querySelector('button'));
       const remove = element('button', 'Отвязать ' + note.name + (files.length > 1 ? ' · ' + note.id : ''));
       remove.className = 'detach';
-      remove.onclick = () => detach(note.id);
+      remove.onclick = () => unbind(note);
       links.append(view, remove);
     }
     const data = files.length === 1 ? cards.get(files[0].id)?.radar : null;
@@ -150,9 +182,9 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
     $('radar-status').textContent = '';
     radar.hidden = !data || !(data.visible.length + data.hidden.length);
     $('radar-empty').hidden = !radar.hidden;
-    $('radar-empty').textContent = !files.length ? 'Подключи Drive и выбери Releases_Radar.md один раз.' :
+    $('radar-empty').textContent = !files.length ? 'Выбери Releases_Radar.md один раз.' :
       files.length > 1 ? 'Подключено несколько подборок. Оставь одну.' :
-      data ? 'В подборке пока нет релизов.' : 'Чтобы увидеть подборку, подключи Drive или обнови подборку.';
+      data ? 'В подборке пока нет релизов.' : cards.get(files[0].id)?.error || 'Обнови подборку, чтобы увидеть релизы.';
     history.hidden = !data?.hidden.length;
     if (history.hidden) {
       history.open = false;
@@ -195,11 +227,13 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
         const buttons = element('div','');
         const plan = action(row, null, 'В планы');
         plan.className = 'plan-release';
+        plan.setAttribute('aria-describedby', 'release-help');
         buttons.append(plan);
         if (editable) {
           const wish = row.mark === WISH;
           const toggle = action(row, wish ? '' : WISH, wish ? '♥ В хотелках' : '♡ Хочу');
           toggle.setAttribute('aria-pressed', String(wish));
+          toggle.setAttribute('aria-describedby', 'release-help');
           toggle.title = wish ? 'Убрать из хотелок' : 'Сохранить без даты';
           buttons.prepend(toggle);
           for (const mark of marks.keys()) buttons.append(action(row, mark, markLabel(row, mark)));
@@ -271,13 +305,16 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
       title.className = 'card-link';
       title.onclick = () => open(note, () => Array.from(panel.querySelectorAll('.card-link'))
         .find(button => button.dataset.source === note.id));
-      const remove = element('button', '×');
+      const remove = element('button', '× Убрать из раздела');
       remove.className = 'detach';
       remove.title = 'Убрать из раздела, оставить в заметках';
       remove.setAttribute('aria-label', 'Убрать из раздела «' + note.name + '»');
-      remove.onclick = () => detach(note.id);
-      card.append(remove, title);
-      if (section === 'ideas' && rows?.length) {
+      remove.onclick = () => unbind(note);
+      card.append(title);
+      if (section === 'ideas' && rows?.length && !cardData.loading) {
+        const draftHint = element('p', '«В дело» откроет черновик. Идея останется здесь. Запись только после подтверждения.');
+        draftHint.id = 'idea-help';
+        card.append(draftHint);
         const list = document.createElement('ul');
         for (const row of rows) {
           const item = element('li', '');
@@ -285,13 +322,14 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
           const hint = element('small', '');
           hint.setAttribute('role', 'status');
           action.type = 'button';
+          action.setAttribute('aria-describedby', 'idea-help');
           action.onclick = () => planIdea(note, row, message => { hint.textContent = message; });
           item.append(element('span', row), action, hint);
           list.append(item);
         }
         card.append(list);
       } else {
-        const empty = rows ? 'Нет открытых пунктов списка.' : 'Нет свежих данных. Подключи Drive или обнови обзор.';
+        const empty = rows ? 'Нет открытых пунктов списка.' : cardData?.error || 'Открой заметку для чтения.';
         card.append(element('p', rows?.[0] ?? empty));
       }
       if (cardData?.full) {
@@ -301,9 +339,18 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
         link.rel = 'noopener noreferrer';
         card.append(link);
       }
-      if (section === 'projects') card.append(element('strong', 'Открыть проект →'));
+      if (cardData?.error) {
+        const again = element('button', 'Повторить чтение');
+        again.className = 'retry-card';
+        again.onclick = () => retry(note.id);
+        card.append(again);
+      } else if (section === 'projects' && rows && !cardData.loading) {
+        card.append(element('strong', cardData.truncated ? 'Читать полностью →' : 'Открыть проект →'));
+      }
+      card.append(remove);
       panel.append(card);
     }
+    showUndo(section, panel);
     if (section === 'ideas') $('idea-count').textContent = panel.querySelectorAll('li').length || '';
     if (section === 'projects') $('project-count').textContent = selected.length || '';
     controls(pickDisabled, openDisabled);
@@ -316,10 +363,18 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
     snapshot(id) { return cards.get(id)?.radar?.snapshot; },
     sources(notes) {
       const next = notes.filter(note => note.section);
+      let undoChanged = false;
+      for (const [id, note] of removed) {
+        if (!notes.some(n => n.id === id && n.name === note.name && !n.section) ||
+            (note.section !== 'projects' && next.some(n => n.section === note.section))) {
+          removed.delete(id);
+          undoChanged = true;
+        }
+      }
       for (const note of sources) {
         if (!next.some(n => n.id === note.id && n.name === note.name && n.section === note.section)) cards.delete(note.id);
       }
-      if (JSON.stringify(next) === JSON.stringify(sources)) return;
+      if (!undoChanged && JSON.stringify(next) === JSON.stringify(sources)) return;
       sources = next;
       Object.keys(hints).forEach(render);
     },
@@ -332,13 +387,19 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
       cards.set(note.id, radar ? {radar:{...parseRadar(content), snapshot:{meta,content}, canEdit:meta.capabilities?.canEdit === true}} : preview(content, note.section));
       render(note.section);
     },
-    remove(id) {
-      if (cards.delete(id)) render(sources.find(n => n.id === id).section);
+    remove(id, error) {
+      const note = sources.find(n => n.id === id);
+      if (!note) return;
+      const message = error?.access === 'file' ? 'Нет доступа к файлу. Проверь доступ в Drive или выбери файл заново.' :
+        error ? 'Не удалось прочитать заметку.' : 'Читаю заметку…';
+      cards.set(id, error ? {error:message} : {rows:[message], loading:true});
+      render(note.section);
     },
     clear() {
       planning = null;
       pending.clear();
       cards.clear();
+      removed.clear();
       Object.keys(hints).forEach(render);
     },
     feedback(section, message) {

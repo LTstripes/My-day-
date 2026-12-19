@@ -2,7 +2,7 @@ import {NOW, TASKS} from './core.js?v=0.14.0';
 import {preferredFile} from './device.js?v=0.15.0';
 import {plainSummary, nowContext, datedTasks, todayTasks} from './today.js?v=0.39.0';
 import {quickDates} from './task-entry.js?v=0.34.0';
-import {initCalendar, eventRows} from './calendar.js?v=0.38.1';
+import {initCalendar, eventRows} from './calendar.js?v=0.42.0';
 
 const panels = new Map([
   [NOW, {element: document.getElementById('today-context')}],
@@ -37,6 +37,20 @@ finder.ontoggle = () => {
 };
 
 let complete, onSourceChange, actionsEnabled = false;
+export function readingTasks(id, reading) {
+  const panel = panels.get(TASKS);
+  if (!id || panel.id !== id) return;
+  panel.reading = reading;
+  taskStatus(panel);
+}
+function taskStatus(panel) {
+  const state = document.getElementById('agenda-task-status');
+  const message = panel.element.querySelector('[data-state]').textContent;
+  state.textContent = 'Дела · ' + (panel.reading ? 'Читаю список…' : !panel.id && !panel.ambiguous ? 'Список не выбран.' : message);
+  state.classList.toggle('error', !panel.reading && Boolean(panel.error));
+  document.getElementById('agenda-pick').hidden = Boolean(panel.id && !panel.error);
+  document.getElementById('agenda-retry').hidden = !panel.id;
+}
 export function onTaskSourceChange(handler) {
   onSourceChange = handler;
 }
@@ -314,9 +328,10 @@ function showWeek() {
       }
     } else if (!appointments.length) {
       const message = document.createElement('p');
-      message.textContent = taskSource() ? (weekLoaded ? 'На эту дату дел и событий нет.' :
-        'Дел на эту дату нет. События календаря не загружены.') : 'Для списка дел открой To Do now.md.';
-      agenda.append(message);
+      if (taskSource()) message.textContent = weekLoaded ? 'На эту дату дел и событий нет.' :
+        'Дел на эту дату нет. События календаря не загружены.';
+      else if (weekLoaded) message.textContent = 'На эту дату событий нет.';
+      if (message.textContent) agenda.append(message);
     }
   }
 }
@@ -422,7 +437,10 @@ function render(name, panel) {
   state.textContent = message;
   state.hidden = !id && !panel.ambiguous && !error;
   state.classList.toggle('error', Boolean(error));
-  if (name === TASKS) onSourceChange?.();
+  if (name === TASKS) {
+    taskStatus(panel);
+    onSourceChange?.();
+  }
 }
 
 export function syncDaySources(device) {
@@ -430,14 +448,14 @@ export function syncDaySources(device) {
     const id = preferredFile(device, name);
     const ambiguous = !id && device.fileIds.some(file => device.noteNames[file] === name);
     if (id === panel.id && ambiguous === panel.ambiguous) continue;
-    Object.assign(panel, {id, ambiguous, content: null, readAt: null, error: ''});
+    Object.assign(panel, {id, ambiguous, reading:false, content: null, readAt: null, error: ''});
     render(name, panel);
   }
 }
 
 export function clearDay() {
   for (const [name, panel] of panels) {
-    Object.assign(panel, {content: null, readAt: null, error: ''});
+    Object.assign(panel, {reading:false, content: null, readAt: null, error: ''});
     render(name, panel);
   }
 }

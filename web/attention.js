@@ -138,11 +138,11 @@ export function initAttention(panel, onOpen, dashboard) {
     if (date) dates.set(meta.id, {...date, canEdit: meta.capabilities?.canEdit === true && meta.name !== TEST_FILE});
     render();
   }
-  function unavailable(id) {
+  function unavailable(id, error) {
     if (!sources.has(id)) return;
     forget(id);
     failed.add(id);
-    dashboard?.remove(id);
+    dashboard?.remove(id, error);
     render();
   }
   async function refresh(excludedIds, read) {
@@ -162,7 +162,7 @@ export function initAttention(panel, onOpen, dashboard) {
           return true;
         } catch (error) {
           if (pending.get(id) !== attempt) return false;
-          unavailable(id);
+          unavailable(id, error);
           if (error.access === 'expired' || error.access === 'consent') throw error;
           return false;
         } finally {

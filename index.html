@@ -130,8 +130,8 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
 }
 </style>
 <link rel="icon" type="image/svg+xml" href="./web/favicon.svg">
-<link rel="stylesheet" href="./web/dashboard.css?v=0.41.0">
-<script type="module" src="./web/app.js?v=0.41.0"></script>
+<link rel="stylesheet" href="./web/dashboard.css?v=0.42.0">
+<script type="module" src="./web/app.js?v=0.42.0"></script>
 </head><body class="first-visit"><main>
 <header id="page-menu">
   <a class="brand" href="#today"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M6 24a14 14 0 0 1 28 0Z" fill="#eba953"/><path d="M2 24q10-7 21 0t15-2Q33 35 20 35T2 24Z" fill="currentColor"/><path d="M5 28q9-5 18 0t12 0" stroke="white" stroke-width="1.7"/><path d="M20 6V2M9 9 7 6M31 9l2-3" stroke="#d3933f" stroke-width="2" stroke-linecap="round"/></svg>My Day</a>
@@ -148,6 +148,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
   <div class="capture-pill"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12ZM13 20h7"/></svg><button id="today-capture" aria-controls="today-capture-slot" aria-expanded="false" disabled>Записать мысль</button><span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6"/></svg></span></div></div>
 </div>
 <div class="connection-bar"><div id="status" class="status" role="status" aria-live="polite">Загружаем библиотеки Google…</div><small id="drive-until" class="muted"></small><button id="connect" disabled>Подключить Google Drive</button></div>
+<p id="section-help" class="meta muted" role="status"></p>
 <div id="welcome" hidden>
   <section id="welcome-choices" aria-labelledby="welcome-title" hidden>
     <h2 id="welcome-title" tabindex="-1">С чего начать?</h2>
@@ -203,10 +204,16 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
         <button id="agenda-add" type="button" disabled>＋ Дело на этот день</button>
         <a id="event-add" target="_blank" rel="noopener noreferrer">Событие в Google ↗</a>
       </div>
+      <div class="calendar-tools" id="agenda-source">
+        <span id="agenda-task-status" role="status"></span>
+        <button type="button" id="agenda-retry" disabled>Обновить дела</button>
+        <button type="button" id="agenda-pick" disabled>Выбрать список дел</button>
+      </div>
       <div class="calendar-tools">
         <button type="button" id="calendar-connect" disabled>Подключить Google Календарь</button>
         <button type="button" id="calendar-off" hidden>Отключить</button>
         <span id="calendar-status" role="status">Календарь не подключён · только чтение</span>
+        <span id="calendar-help">После входа в Drive можно отдельно подключить календарь.</span>
         <label class="check" id="calendar-option" hidden><input id="calendar-auto" type="checkbox" autocomplete="off"> Подключать календарь при входе в Drive на этом устройстве</label>
       </div>
       <a href="#plans">Открыть планы из заметок <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a>
@@ -303,6 +310,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
   <p id="radar-status" role="status" class="meta muted"></p>
   <div id="radar" hidden>
     <p id="radar-issue" class="meta muted"></p>
+    <p id="release-help" class="meta muted">♥ — отметка без даты. Нажми ещё раз, чтобы снять. «В планы» откроет черновик. Релиз останется здесь, дело появится после подтверждения.</p>
     <div id="radar-filters" role="group" aria-label="Что показать"></div>
     <div class="releases"></div>
     <details id="radar-hidden" hidden><summary></summary><ul></ul></details>
@@ -448,5 +456,5 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
     <div class="actions"><button id="edit-save" type="submit">Сохранить</button><button class="secondary" id="edit-cancel" type="button">Отмена</button></div>
   </form>
 </dialog>
-<footer><small>My Day · 0.41.0</small></footer>
+<footer><small>My Day · 0.42.0</small></footer>
 </main></body></html>
