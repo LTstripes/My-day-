@@ -121,7 +121,7 @@ test('a short switch does not read, a new local day does, and one rejected file 
 
 test('a qualifying return while saving is deferred and never sends a second write', async t => {
   const {page, ctx, state} = await setup(t);
-  const upload = '**/upload/drive/v3/files/fixture-a?uploadType=media';
+  const upload = '**/upload/drive/v2/files/fixture-a?uploadType=media';
   let release;
   const hold = new Promise(resolve => { release = resolve; });
   await ctx.route(upload, async route => { await hold; await route.fallback(); }, {times:1});

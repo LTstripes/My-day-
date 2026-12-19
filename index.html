@@ -130,8 +130,8 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
 }
 </style>
 <link rel="icon" type="image/svg+xml" href="./web/favicon.svg">
-<link rel="stylesheet" href="./web/dashboard.css?v=0.40.0">
-<script type="module" src="./web/app.js?v=0.40.0"></script>
+<link rel="stylesheet" href="./web/dashboard.css?v=0.41.0">
+<script type="module" src="./web/app.js?v=0.41.0"></script>
 </head><body class="first-visit"><main>
 <header id="page-menu">
   <a class="brand" href="#today"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M6 24a14 14 0 0 1 28 0Z" fill="#eba953"/><path d="M2 24q10-7 21 0t15-2Q33 35 20 35T2 24Z" fill="currentColor"/><path d="M5 28q9-5 18 0t12 0" stroke="white" stroke-width="1.7"/><path d="M20 6V2M9 9 7 6M31 9l2-3" stroke="#d3933f" stroke-width="2" stroke-linecap="round"/></svg>My Day</a>
@@ -166,7 +166,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
 </div>
 <section id="today" aria-labelledby="today-title">
 
-  <div class="actions quick-actions"><details id="today-tools" class="day-menu"><summary>Ещё</summary><div class="day-menu-content"><button id="today-refresh" class="quiet-button" disabled>Обновить обзор</button><button id="today-handoff" class="quiet-button" aria-controls="handoff-queue" hidden>К помощнику</button></div></details><button id="today-new-task" type="button" class="secondary" aria-controls="task-entry" disabled>Новое дело</button><button id="today-task-draft" type="button" class="secondary" aria-controls="task-entry" hidden disabled>К черновику дела</button></div>
+  <div class="actions quick-actions"><details id="today-tools" class="day-menu"><summary>Ещё</summary><div class="day-menu-content"><button id="today-refresh" class="quiet-button" disabled>Обновить обзор</button><button id="today-handoff" class="quiet-button" aria-controls="handoff-queue" hidden>Разобрать сейчас</button></div></details><button id="today-new-task" type="button" class="secondary" aria-controls="task-entry" disabled>Новое дело</button><button id="today-task-draft" type="button" class="secondary" aria-controls="task-entry" hidden disabled>К черновику дела</button></div>
   <div id="today-capture-slot" hidden><button id="today-capture-close" class="secondary" type="button">Свернуть</button></div>
   <div class="day-grid">
     <article id="today-tasks" class="day-card"><div class="task-heading"><div class="source-head"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 2 2 4-4m-6 12 2 2 4-4M12 6h9m-9 10h9"/></svg><h3 tabindex="-1">Дела на сегодня</h3></div>
@@ -407,7 +407,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
       <button id="handoff-show-source" class="secondary" type="button" aria-controls="preview" hidden>Открыть мысль в заметке</button>
       <button id="handoff-thought-task" class="secondary" type="button" data-thought-task aria-controls="task-entry thought-task-choice" hidden>В дело</button>
       <button id="handoff-show-answer" class="secondary" type="button" aria-controls="preview" hidden>Открыть ответ в заметке</button>
-      <button id="handoff-open" class="secondary" aria-expanded="false" aria-controls="handoff-details">Разобрать последнюю запись</button>
+      <button id="handoff-open" class="secondary" aria-expanded="false" aria-controls="handoff-details">Разобрать сейчас</button>
     </div>
     <div id="thought-task-choice" hidden>
       <div id="thought-task-field" hidden><label for="thought-task-text">Выбери фразу из мысли</label>
@@ -429,7 +429,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
       <label for="handoff-command">Команда для чата с доступом к Google Drive</label>
       <textarea id="handoff-command" rows="6" readonly spellcheck="false" autocomplete="off"></textarea>
       <div class="actions"><button id="handoff-copy">Скопировать команду</button></div>
-      <p>Отправь команду в чат с помощником. Когда вернёшься на сайт, он проверит ответ для этой мысли в Drive. Если ответ появится позже, вернись из чата ещё раз или нажми «Обновить».</p>
+      <p>Команда касается только выбранной мысли. Отправь её в чат с помощником. Вечерний разбор дня появится на «Сегодня» отдельно. Когда вернёшься на сайт, он проверит ответ для этой мысли в Drive. Если ответ появится позже, вернись из чата ещё раз или нажми «Обновить».</p>
       <p id="handoff-status" class="meta" role="status"></p>
     </div>
   </div>
@@ -448,5 +448,5 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
     <div class="actions"><button id="edit-save" type="submit">Сохранить</button><button class="secondary" id="edit-cancel" type="button">Отмена</button></div>
   </form>
 </dialog>
-<footer><small>My Day · 0.40.0</small></footer>
+<footer><small>My Day · 0.41.0</small></footer>
 </main></body></html>

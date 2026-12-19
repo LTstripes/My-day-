@@ -218,6 +218,8 @@ body[data-view=week] .today-list-hint { display:none }
 #radar-pick { margin-top:12px; font-size:14px }
 #radar { margin-top:14px; scroll-margin:18px }
 #review summary { cursor:pointer; font-size:16px; font-weight:600 }
+#review [data-cards] a { display:inline-flex; align-items:center; min-height:44px; padding:0 16px; margin:2px 0 10px; border-radius:12px; color:var(--lilac); background:var(--purple); font-weight:600; text-decoration:none }
+#review [data-cards] a:hover { text-decoration:underline }
 #review [data-cards] p { white-space:pre-line; line-height:1.65; color:var(--ink) }
 #projects [data-cards] > div { position:relative }
 #projects [data-cards] strong { color:var(--green); font-size:14px }

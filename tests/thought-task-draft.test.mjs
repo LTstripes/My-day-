@@ -114,7 +114,7 @@ test('a long confirmed receipt contains the complete thought and rejects a dupli
   await fromDay.click();
   const excerpt = page.locator('#thought-task-text');
   assert.equal(await excerpt.inputValue(), thought);
-  const marker = inbox.text.match(/<!-- my-day:[^>]+ -->/)[0];
+  const marker = inbox.text.match(/<!-- my-day:[\da-f-]+ -->/)[0];
   inbox.text += '\n' + marker + '\nФинал\n';
   inbox.version++;
   await excerpt.evaluate(field => field.setSelectionRange(field.value.length - 5, field.value.length));

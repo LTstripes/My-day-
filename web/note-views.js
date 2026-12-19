@@ -1,5 +1,5 @@
 import {noteProperties} from './note-properties.js?v=0.16.0';
-import {readableNote} from './core.js?v=0.15.0';
+import {readableNote} from './core.js?v=0.41.0';
 import {firstPlanAction, noteList} from './today.js?v=0.16.0';
 import {chartTables} from './note-chart.js?v=0.16.0';
 

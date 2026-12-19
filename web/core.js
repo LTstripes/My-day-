@@ -12,6 +12,7 @@ export function supportedNote(name) {
 }
 
 const recordMarker = /^<!-- my-day:(?:(?:assistant|task):)?[\da-fA-F]{8}-(?:[\da-fA-F]{4}-){3}[\da-fA-F]{12} -->$/;
+const createdMarker = /^<!-- my-day:created:[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12} \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z -->$/i;
 const frontmatter = /^\uFEFF?---[ \t]*(?:\r\n|[\r\n])[\s\S]*?^(?:---|\.\.\.)[ \t]*(?:\r\n|[\r\n]|$)/m;
 const fenceDelimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
@@ -32,7 +33,7 @@ function* recordMarkers(content) {
       fence = delimiter[1];
       continue;
     }
-    if (!inComment && recordMarker.test(line)) {
+    if (!inComment && (recordMarker.test(line) || createdMarker.test(line))) {
       const start = match.index + match[1].length - line.length;
       const end = match.index + match[0].length;
       yield {start, end};
@@ -69,6 +70,11 @@ export function readableNote(content) {
 }
 
 export function recordBlock(draft) {
+  const created = draft.created ? '<!-- my-day:created:' + draft.op + ' ' + draft.created + ' -->\n' : '';
+  return created + thoughtBlock(draft);
+}
+
+function thoughtBlock(draft) {
   return '<!-- my-day:' + draft.op + ' -->\n' + draft.text + '\n';
 }
 
@@ -91,7 +97,7 @@ export function recordDelivery(source, draft) {
   if (position === -1) return 'missing';
   for (const {start} of recordMarkers(source)) {
     if (start === position) {
-      return lfText(source.slice(start)).startsWith(lfText(recordBlock(draft))) ? 'delivered' : 'conflict';
+      return lfText(source.slice(start)).startsWith(lfText(thoughtBlock(draft))) ? 'delivered' : 'conflict';
     }
   }
   return 'conflict';

@@ -3,7 +3,8 @@ import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
 import {fixture, firstFile, saved, clickInMenu} from './browser.mjs';
 import {eventRows} from '../web/calendar.js';
-import {insertTask, reviseTask, taskDelivery, todayTasks} from '../web/today.js';
+import {reviewPreview} from '../web/dashboard.js';
+import {activeIdeas, noteList, insertTask, reviseTask, taskDelivery, todayTasks} from '../web/today.js';
 
 let browser;
 before(async () => { browser = await chromium.launch(); });
@@ -483,4 +484,66 @@ test('release covers are optional, restricted to public hosts and preserved on a
   await page.locator('#radar-sources button').first().click();
   await page.locator('#reader-content .cover img').first().waitFor();
   assert.doesNotMatch(await page.locator('#reader-content').innerText(), /cover:|wikimedia/);
+});
+
+const target = 'https://drive.google.com/file/d/test_latest/view';
+const link = '[Полный разбор](' + target + ')';
+const latest = '## Разбор 2026-12-19\n**Выжимка**\n### Разбор темы\nПодробнее\n';
+test('a review comes from one latest valid issue and a single exact Drive line', () => {
+  const older = '## Разбор 2026-12-18\nВчера\n' + link.replace('latest','old');
+  for (const parts of [[latest + link,older], [older,latest + link]]) {
+    assert.deepEqual(reviewPreview(parts.join('\r\n') + '\n## Разбор 2026-02-31\nНе дата'),
+      {rows:['Выжимка\nПодробнее'],date:'19.12.2026',full:target});
+  }
+  for (const invalid of ['',link + '\n' + link.replace('latest','other'),link.replace('.com','.com.example'),
+    link.replace('https','http'),link + '?x',link.replace('view','edit'),link.replace('google','goo<!-- -->gle'),
+    '~~~\n' + link + '\n~~~','    ' + link, '<!--\n' + link + '\n-->', '%%\n' + link + '\n%%', '> ' + link]) {
+    const issue = reviewPreview('---\n' + link + '\n---\n' + older + '\n' + latest + invalid);
+    assert.equal(issue.full,undefined);
+    assert.match(issue.rows[0],/Выжимка/);
+  }
+  assert.equal(reviewPreview(older + '\n## Разбор 2026-12-19\n').full,undefined);
+  assert.equal(reviewPreview(link).full,undefined);
+  assert.equal(reviewPreview(latest + '## Архив\n' + link).full,undefined);
+});
+
+test('even a denied full review opens separately and leaves day and draft intact', async t => {
+  const {page,ctx,pick,state} = await setup(t);
+  await ctx.route(target,r => r.fulfill({status:403,body:'Denied'}));
+  await page.locator('#review > summary').click();
+  await pick('[data-section=review]','review','Последний разбор.md',latest + link);
+  await pick('#today-capture','inbox','Мысли.md','# Входящие');
+  await page.locator('#thought').fill('Не потерять');
+  await page.locator('#today-capture-close').click();
+  await page.locator('.week:visible .day').nth(2).click();
+  const before = await page.locator('#agenda').innerText();
+  for (const width of [1280,390]) {
+    await page.setViewportSize({width,height:800});
+    const full = page.getByRole('link',{name:'Читать полный разбор ↗'});
+    const [tab] = await Promise.all([ctx.waitForEvent('page',{timeout:7000}),full.click()]);
+    await tab.waitForURL(target);
+    assert.equal(await tab.evaluate(() => window.opener),null);
+    assert.equal(await tab.locator('body').innerText(),'Denied');
+    await tab.close();
+    assert.equal((await saved(page)).draft.text,'Не потерять');
+    assert.equal(await page.locator('#agenda').innerText(),before);
+  }
+  assert.equal(state.patches,0);
+});
+
+test('ideas exclude history descendants but keep namesakes and recheck before drafting', async t => {
+  const markdown = '- Радар для поездок\n## История\n- Радар релизов\n### Передано проекту\n- Атлас\n- Отмена\n## Хобби\n- Атлас\n- [x] Снято';
+  assert.deepEqual(activeIdeas(markdown),['Радар для поездок','Атлас']);
+  assert.deepEqual(activeIdeas('## История идей\n- Готово'),[]);
+  assert.equal(noteList(markdown).flatMap(g => g.items).length,6);
+  const {page,go,pick,state} = await setup(t);
+  await go('ideas');
+  const file = await pick('[data-section=ideas]','fixture-d','To Do then.md',markdown);
+  assert.equal(await page.locator('#idea-count').textContent(),'2');
+  file.text = file.text.replace('## Хобби','### Готово');
+  file.version++;
+  await page.locator('#ideas li').filter({hasText:'Атлас'}).getByRole('button').click();
+  await page.getByText('Идея изменилась. Обнови обзор.').waitFor();
+  assert.ok(!(await saved(page)).taskDraft);
+  assert.equal(state.patches,0);
 });

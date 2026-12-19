@@ -222,7 +222,7 @@ test('an interrupted save exposes a command only after Drive confirms the record
   await page.locator('#save').click();
   await page.waitForFunction(() => !document.getElementById('save').disabled);
   assert.equal(state.patches, 1);
-  assert.deepEqual((await saved(page)).draft, pending);
+  assert.deepEqual((await saved(page)).draft, {...pending, uncertain:true});
   assert.equal(await page.locator('#handoff').isVisible(), false);
   await page.locator('#refresh').click();
   await notice(page, 'Доставка подтверждена без дубля');

@@ -1,41 +1,50 @@
-import {plainSummary, contentLines, firstPlanAction, noteList} from './today.js?v=0.39.0';
-import {markLabel, marks, parseRadar, RADAR, releaseCard, WISH} from './radar.js?v=0.40.0';
+import {plainSummary, contentLines, firstPlanAction, activeIdeas, validDate} from './today.js?v=0.41.0';
+import {markLabel, marks, parseRadar, RADAR, releaseCard, WISH} from './radar.js?v=0.41.0';
 
 const $ = id => document.getElementById(id);
 
-function reviewDate(content) {
-  let date = '';
-  for (const {literal, text} of contentLines(content)) {
-    const match = !literal && /^##\s+Разбор\s+(\d{4})-(\d{2})-(\d{2})\s*$/i.exec(text);
-    if (match) date = match[3] + '.' + match[2] + '.' + match[1];
-  }
-  return date;
-}
-
-function excerpt(content, section) {
-  let text = '';
-  for (const line of contentLines(content)) {
-    if (line.literal) continue;
-    if (section === 'review' && /^#{1,6}\s+Разбор(?=\s|$)/iu.test(line.text)) {
-      text = '';
+export function reviewPreview(content) {
+  const raw = content.replace(/^\uFEFF/, '').split(/\r\n?|\n/);
+  let latest = null, current = null;
+  const fallback = [];
+  for (const {literal, text, lineIndex} of contentLines(content)) {
+    if (literal || !text.trim()) continue;
+    if (/^ {0,3}#{1,2}(?:[ \t]|$)/.test(text)) {
+      if (/^ {0,3}##[ \t]+Разбор(?:[ \t]|$)/iu.test(text)) fallback.length = 0;
+      const iso = /^ {0,3}##[ \t]+Разбор[ \t]+(\d{4}-\d\d-\d\d)[ \t]*$/iu.exec(text)?.[1];
+      current = validDate(iso) ? {iso, lines:[], links:new Set()} : null;
+      if (current && (!latest || iso > latest.iso)) latest = current;
+      else if (current && iso === latest?.iso) latest.ambiguous = true;
       continue;
     }
-    if (/^\s*(#|<!--)/.test(line.text) || !line.text.trim()) continue;
-    text += (section === 'review' ? '\n' : ' ') + line.text.trim().replace(/^[-*]\s+(\[.\]\s+)?/, '');
-    if (section !== 'review' && text.length > 160) break;
+    if (/^\s*#/.test(text)) continue;
+    if (/^ *\[Полный разбор\]\(/iu.test(text)) {
+      const url = /^ {0,3}\[Полный разбор\]\((https:\/\/drive\.google\.com\/file\/d\/[a-zA-Z0-9_-]+\/view)\)[ \t]*$/.exec(raw[lineIndex])?.[1];
+      current?.links.add(url);
+      if (current && !url) current.ambiguous = true;
+      continue;
+    }
+    (current?.lines ?? fallback).push(text.trim().replace(/^[-*]\s+(\[.\]\s+)?/, ''));
   }
-  return text.trim();
+  const rows = [plainSummary((latest?.lines ?? fallback).join('\n')) || 'Открыть заметку целиком'];
+  if (!latest) return {rows};
+  const full = !latest.ambiguous && latest.links.size === 1 ? [...latest.links][0] : undefined;
+  return {rows, full, date:latest.iso.split('-').reverse().join('.')};
 }
 
 function preview(content, section) {
-  if (section === 'ideas') {
-    const items = noteList(content).flatMap(group => group.items)
-      .filter(item => item.kind !== 'done').map(item => item.text);
-    return items;
+  if (section === 'review') return reviewPreview(content);
+  if (section === 'ideas') return {rows:activeIdeas(content)};
+  let text = firstPlanAction(content) || '';
+  if (!text) {
+    for (const line of contentLines(content)) {
+      if (line.literal || /^\s*(#|<!--)/.test(line.text) || !line.text.trim()) continue;
+      text += ' ' + line.text.trim().replace(/^[-*]\s+(\[.\]\s+)?/, '');
+      if (text.length > 160) break;
+    }
+    text = text.trim();
   }
-  const text = (section === 'projects' && firstPlanAction(content)) || excerpt(content, section);
-  if (section === 'review') return [plainSummary(text) || 'Открыть заметку целиком'];
-  return [text.length > 240 ? text.slice(0, 239) + '…' : text || 'Открыть заметку целиком'];
+  return {rows:[text.length > 240 ? text.slice(0, 239) + '…' : text || 'Открыть заметку целиком']};
 }
 
 export function initDashboard({pick, open, detach, planIdea, planRelease, onRelease}) {
@@ -256,7 +265,7 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
       const card = document.createElement('div');
       const date = cardData?.date;
       const duplicate = selected.some(other => other.id !== note.id && other.name === note.name);
-      const label = date ? 'Разбор за ' + date : note.name.replace(/\.md$/i, '');
+      const label = date ? 'Открыть выжимку' : note.name.replace(/\.md$/i, '');
       const title = element('button', label + (duplicate ? ' · ' + note.id : '') + '  →');
       title.dataset.source = note.id;
       title.className = 'card-link';
@@ -285,6 +294,13 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
         const empty = rows ? 'Нет открытых пунктов списка.' : 'Нет свежих данных. Подключи Drive или обнови обзор.';
         card.append(element('p', rows?.[0] ?? empty));
       }
+      if (cardData?.full) {
+        const link = element('a', 'Читать полный разбор ↗');
+        link.href = cardData.full;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        card.append(link);
+      }
       if (section === 'projects') card.append(element('strong', 'Открыть проект →'));
       panel.append(card);
     }
@@ -310,11 +326,10 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
     show(meta, content) {
       const note = sources.find(n => n.id === meta.id && n.name === meta.name);
       if (!note) return;
-      const date = note.section === 'review' ? reviewDate(content) : '';
       const radar = note.section === 'projects' && note.name === RADAR;
       const previous = cards.get(note.id)?.radar?.snapshot;
       if (previous && BigInt(previous.meta.version) > BigInt(meta.version)) return;
-      cards.set(note.id, radar ? {radar:{...parseRadar(content), snapshot:{meta,content}, canEdit:meta.capabilities?.canEdit === true}} : {rows:preview(content, note.section), date});
+      cards.set(note.id, radar ? {radar:{...parseRadar(content), snapshot:{meta,content}, canEdit:meta.capabilities?.canEdit === true}} : preview(content, note.section));
       render(note.section);
     },
     remove(id) {

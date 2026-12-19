@@ -1,4 +1,4 @@
-import {readableNote} from './core.js?v=0.14.0';
+import {readableNote} from './core.js?v=0.41.0';
 import {buildHandoffHistory} from './handoff.js?v=0.30.0';
 import {taskRecord} from './today.js?v=0.20.0';
 import {initReturnLink} from './return-link.js?v=0.20.0';

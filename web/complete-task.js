@@ -1,6 +1,6 @@
-import {TASKS} from './core.js?v=0.14.0';
-import {snapshot} from './drive.js?v=0.15.0';
-import {conditionalWrite, selectionError} from './conditional-write.js?v=0.16.0';
+import {TASKS} from './core.js?v=0.41.0';
+import {snapshot} from './drive.js?v=0.41.0';
+import {conditionalWrite, selectionError} from './conditional-write.js?v=0.41.0';
 import {insertTask, taskDelivery, todayTasks, datedTasks, reviseTask} from './today.js?v=0.34.0';
 
 function checkboxContent({content, line, date, version, scheduled}, current, reopen) {

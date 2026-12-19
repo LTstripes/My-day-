@@ -1,4 +1,10 @@
-import {MAX_BYTES, SnapshotVersionChanged} from './drive.js?v=0.15.0';
+export const MAX_BYTES = 500000;
+
+export class SnapshotVersionChanged extends Error {
+  constructor() {
+    super('Не удалось подтвердить версию файла. Нажми «Обновить».');
+  }
+}
 
 const FILES = 'https://www.googleapis.com/drive/v2/files/';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v2/files/';

@@ -1,7 +1,7 @@
-import {TEST_FILE} from './core.js?v=0.14.0';
+import {TEST_FILE} from './core.js?v=0.41.0';
 import {validId, validMarkdownName} from './device.js?v=0.15.0';
-import {markdownSnapshot} from './drive.js?v=0.15.0';
-import {conditionalWrite, selectionError} from './conditional-write.js?v=0.16.0';
+import {markdownSnapshot} from './drive.js?v=0.41.0';
+import {conditionalWrite, selectionError} from './conditional-write.js?v=0.41.0';
 import {noteProperties} from './note-properties.js?v=0.16.0';
 import {attentionDate} from './attention.js?v=0.18.0';
 
