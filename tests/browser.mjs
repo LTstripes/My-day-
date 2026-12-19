@@ -17,11 +17,12 @@ function fakeIdentity() {
   window.google ??= {};
   window.gis = {prompts: [], grant: true, lifetime: 3600};
   window.google.accounts = {oauth2: {
-    hasGrantedAllScopes: (response, scope) => response.scope === scope,
-    initTokenClient: config => ({requestAccessToken: ({prompt}) => {
+    hasGrantedAllScopes: (response, scope) => response.scope.split(' ').includes(scope),
+    initTokenClient: config => ({requestAccessToken: ({prompt,scope = config.scope}) => {
+      gis.requested = scope;
       gis.prompts.push(prompt);
       if (gis.cancel) return config.error_callback({type: 'popup_closed'});
-      config.callback({access_token: 'synthetic-browser-token', scope: gis.grant ? config.scope : '', expires_in: gis.lifetime});
+      config.callback({access_token: 'synthetic-browser-token', scope: gis.grant ? (gis.allowed ?? scope) : '', expires_in: gis.lifetime});
     }})
   }};
 }

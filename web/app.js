@@ -1,7 +1,7 @@
 import {initDashboard} from './dashboard.js?v=0.38.0';
 import {markRelease, parseRadar, RADAR, releaseTask, WISH} from './radar.js?v=0.38.0';
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.14.0';
-import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.34.0';
+import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.38.1';
 import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.18.1';
 import {initReturnLink} from './return-link.js?v=0.20.0';
 import {initNoteReader} from './note-reader.js?v=0.28.0';
@@ -9,7 +9,7 @@ import {saveAttention, saveView} from './save-view.js?v=0.18.0';
 import {attentionDate, initAttention} from './attention.js?v=0.31.0';
 import {addTask, completeTask, reopenTask, updateTask} from './complete-task.js?v=0.34.0';
 import {firstPlanAction, insertTask, noteList} from './today.js?v=0.34.0';
-import {initSchedule, clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.35.1';
+import {initSchedule, clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.38.1';
 import {initTaskEntry, initThoughtTransfer} from './task-entry.js?v=0.34.0';
 import {initNoteSearch} from './search-view.js?v=0.26.0';
 import {buildHandoffHistory} from './handoff.js?v=0.30.0';
@@ -975,6 +975,9 @@ function controls() {
   receipts.enable(connected && !locked && navigator.onLine);
   const canSendTask = connected && !locked && !storageFault && navigator.onLine;
   setTaskActionsEnabled(canSendTask);
+  $('calendar-option').hidden = !personal;
+  $('calendar-auto').checked = personal && device.calendarOnLogin === true;
+  $('calendar-auto').disabled = !personal || locked || storageFault;
   schedule.controls(connected && !locked && navigator.onLine && Boolean(client));
   const taskFile = taskSource();
   taskEntry.update(taskFile, device.taskDraft, editingLocked, canSendTask);
@@ -1284,6 +1287,7 @@ function readOnConnect() {
 }
 function connected(response) {
   if (!awaitingLogin) return;
+  const calendarRequested = awaitingLogin === 'both' && personal && device.calendarOnLogin;
   awaitingLogin = false;
   if (response.error || !response.access_token || !google.accounts.oauth2.hasGrantedAllScopes(response, SCOPE)) {
     endSession();
@@ -1301,6 +1305,13 @@ function connected(response) {
     persist();
   }
   startSession(response.access_token, Date.now() + usable);
+  if (calendarRequested) {
+    if (google.accounts.oauth2.hasGrantedAllScopes(response, schedule.scope) && navigator.onLine) {
+      schedule.resume({token:session.token, until:session.until});
+    } else {
+      schedule.reset('События не загружены. Подключи календарь отдельно.');
+    }
+  }
 }
 function startSession(token, until) {
   session = {token, until, abort: new AbortController()};
@@ -1353,12 +1364,14 @@ function pickerFailed() {
 $('connect').onclick = () => {
   if (session && Date.now() >= session.until) expire();
   if (!client || resuming || busy || awaitingLogin || pickerWindow || session) return;
-  awaitingLogin = true;
+  const withCalendar = personal && device.calendarOnLogin && !storageFault;
+  awaitingLogin = withCalendar ? 'both' : 'drive';
   status('Заверши вход в окне Google. После входа My Day откроет выбранную заметку.');
   controls();
   const prompt = promptNext ?? (personal && (device.activeId || device.plan) ? '' : 'select_account');
   promptNext = null;
-  try { client.requestAccessToken({prompt}); }
+  const scope = withCalendar ? SCOPE + ' ' + schedule.scope : SCOPE;
+  try { client.requestAccessToken({prompt, scope, include_granted_scopes:false}); }
   catch (error) { awaitingLogin = false; fail(error); controls(); }
 };
 function resetTab() {
@@ -1387,6 +1400,15 @@ $('disconnect').onclick = () => {
   status(personal ? 'Отключено. Настройки и черновик доступны на этом устройстве.' : 'Отключено. Данные этого сеанса очищены.');
   controls();
 };
+function rememberCalendar(enabled) {
+  if (!personal || Boolean(device.calendarOnLogin) === enabled) return;
+  const previous = device;
+  device = {...device, calendarOnLogin:enabled};
+  if (!persist()) device = previous;
+  controls();
+}
+$('calendar-auto').onchange = () => rememberCalendar($('calendar-auto').checked);
+$('calendar-off').addEventListener('click', () => rememberCalendar(false));
 $('remember').onchange = () => {
   if ($('remember').checked) {
     personal = true;
@@ -1398,6 +1420,7 @@ $('remember').onchange = () => {
     try {
       localStorage.removeItem(DEVICE_KEY);
       stored = null;
+      delete device.calendarOnLogin;
       personal = false;
       storageWarning();
       status('Локальная копия удалена. До закрытия вкладки можно продолжать работу.');

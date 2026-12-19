@@ -1,4 +1,4 @@
-// Independent from the Drive session. Only the displayed week is held in memory.
+// Calendar reads require a separate opt-in. Only the displayed week is held in memory.
 const scope = 'https://www.googleapis.com/auth/calendar.events.owned.readonly';
 const endpoint = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 const time = new Intl.DateTimeFormat('ru-RU', {hour:'2-digit', minute:'2-digit'});
@@ -39,7 +39,7 @@ export function initCalendar(clientId, render) {
     off.hidden = !token && !attempt;
   }
 
-  function reset(message = 'Только чтение · на время сеанса') {
+  function reset(message = 'Календарь не подключён · только чтение') {
     clearTimeout(expiry);
     token = until = attempt = null;
     pending?.abort();
@@ -80,7 +80,7 @@ export function initCalendar(clientId, render) {
         if (!data.nextPageToken) break;
         query.set('pageToken', data.nextPageToken);
       } while (true);
-      render(events);
+      render(events, true);
       state.textContent = 'Основной календарь · ' + time.format(new Date());
     } catch {
       if (controller !== pending) return;
@@ -128,7 +128,7 @@ export function initCalendar(clientId, render) {
   };
   off.onclick = () => reset();
   return {
-    controls, reset, refresh, resume,
+    scope, controls, reset, refresh, resume,
     forReload: () => token && until > Date.now() ? {token, until} : null,
     setWeek(iso) {
       if (week === iso) return;

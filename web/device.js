@@ -78,6 +78,7 @@ function normalizeDevice(saved) {
   if (typeof saved.connectionEpoch === 'string' && /^[a-f0-9-]{36}$/i.test(saved.connectionEpoch)) {
     device.connectionEpoch = saved.connectionEpoch;
   }
+  if (saved.calendarOnLogin === true) device.calendarOnLogin = true;
   if (validPickerKey(saved.pickerKey)) device.pickerKey = saved.pickerKey;
   if (validProject(saved.project)) device.project = saved.project;
   const plans = markdownSources(saved.plans);
