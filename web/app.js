@@ -1,4 +1,4 @@
-import {initDashboard} from './dashboard.js?v=0.34.0';
+import {initDashboard} from './dashboard.js?v=0.35.0';
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.14.0';
 import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.34.0';
 import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.18.1';
@@ -8,7 +8,7 @@ import {saveAttention, saveView} from './save-view.js?v=0.18.0';
 import {attentionDate, initAttention} from './attention.js?v=0.31.0';
 import {addTask, completeTask, reopenTask, updateTask} from './complete-task.js?v=0.34.0';
 import {firstPlanAction, insertTask, noteList} from './today.js?v=0.34.0';
-import {initSchedule, clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.34.0';
+import {initSchedule, clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.35.0';
 import {initTaskEntry, initThoughtTransfer} from './task-entry.js?v=0.34.0';
 import {initNoteSearch} from './search-view.js?v=0.26.0';
 import {buildHandoffHistory} from './handoff.js?v=0.30.0';
@@ -876,6 +876,7 @@ function controls() {
   $('plan-pick').disabled = $('pick').disabled || !navigator.onLine;
   $('reader-pick').disabled = $('plan-pick').disabled || storageFault;
   $('reader-select').disabled = $('reader-name-filter').disabled = locked || !connected || !navigator.onLine || storageFault;
+  $('radar-pick').disabled = $('reader-pick').disabled;
   dashboard.controls($('reader-pick').disabled, $('reader-select').disabled);
   updateNotePin();
   $('today-pinned-notes').hidden = !connected || !$('today-note-links').childElementCount;
@@ -1441,6 +1442,7 @@ $('source-remove').onclick = () => {
   controls();
 };
 $('pick').onclick = () => chooseFile();
+$('radar-pick').onclick = () => chooseFile('Releases_Radar.md', 'projects');
 $('reader-pick').onclick = () => chooseFile(undefined, 'reader');
 $('reader-select').onchange = () => {
   const id = $('reader-select').value;

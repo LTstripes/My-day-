@@ -203,3 +203,19 @@ body:not([data-view=full]) #library .source-head a { color:var(--green); font-we
 #ideas li { display:grid; grid-template-columns:1fr auto; gap:6px 12px; align-items:center }
 #ideas li small { grid-column:1/-1; color:var(--dim) }
 #ideas li small:empty { display:none }
+
+#back-today { align-self:flex-start; font-size:13px; padding:4px 10px; min-height:32px; margin-top:10px }
+body:is([data-view=today],[data-view=full]) #agenda[data-today] ul,
+body[data-view=week] .today-list-hint { display:none }
+#radar-pick { margin-top:12px; font-size:14px }
+#radar { margin-top:14px; scroll-margin:18px }
+#radar summary { font-size:18px; font-weight:600; color:var(--green) }
+#radar summary span { display:inline-block; margin-left:10px; color:var(--dim); font-size:14px; font-weight:400 }
+.releases { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr)); gap:18px }
+.releases h4 { margin:16px 0 8px; font-size:16px }
+.releases article { background:var(--mint); border-radius:14px; padding:14px 17px; margin-top:10px; overflow-wrap:anywhere }
+.releases > div + div article { background:var(--lilac) }
+.releases small { color:var(--dim); display:block; margin-bottom:4px }
+.releases a { text-decoration:none; font-size:17px; font-weight:600; color:var(--ink) }
+.releases a:hover { text-decoration:underline }
+.releases p { font-size:14px; margin:6px 0 0 }
