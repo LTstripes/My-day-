@@ -29,6 +29,13 @@ export function initCalendar(clientId, render) {
   const connect = document.getElementById('calendar-connect');
   const off = document.getElementById('calendar-off');
   const state = document.getElementById('calendar-status');
+  let lastRead;
+  function stamp() {
+    if (!lastRead) return '';
+    const date = lastRead.toDateString() === new Date().toDateString() ? '' :
+      lastRead.toLocaleDateString('ru-RU', {day:'numeric',month:'short'}) + ', ';
+    return 'Основной календарь · ' + date + time.format(lastRead);
+  }
   let token, until, expiry, attempt, pending, week = '', enabled = false;
 
   function controls(available) {
@@ -41,7 +48,7 @@ export function initCalendar(clientId, render) {
 
   function reset(message = 'Календарь не подключён · только чтение') {
     clearTimeout(expiry);
-    token = until = attempt = null;
+    lastRead = token = until = attempt = null;
     pending?.abort();
     pending = null;
     state.textContent = message;
@@ -54,7 +61,7 @@ export function initCalendar(clientId, render) {
     pending?.abort();
     const controller = pending = new AbortController();
     controls(enabled);
-    state.textContent = '';
+    state.textContent = lastRead ? stamp() + ' · Обновляю…' : 'Загружаю события недели…';
     const query = new URLSearchParams({
       timeMin:midnight(week).toISOString(), timeMax:midnight(week, 7).toISOString(),
       singleEvents:'true', orderBy:'startTime', maxResults:'250',
@@ -80,12 +87,14 @@ export function initCalendar(clientId, render) {
         if (!data.nextPageToken) break;
         query.set('pageToken', data.nextPageToken);
       } while (true);
+      if (!token || Date.now() >= until) { reset('Подключи календарь снова.'); return; }
+      lastRead = new Date();
       render(events, true);
-      state.textContent = 'Основной календарь · ' + time.format(new Date());
+      state.textContent = stamp();
     } catch {
       if (controller !== pending) return;
       render([]);
-      state.textContent = 'Не удалось прочитать события. Повтори обновление.';
+      state.textContent = (lastRead ? stamp() + '. ' : '') + 'Не удалось прочитать события. Повтори обновление.';
     } finally {
       if (controller === pending) {
         pending = null;
@@ -132,6 +141,7 @@ export function initCalendar(clientId, render) {
     forReload: () => token && until > Date.now() ? {token, until} : null,
     setWeek(iso) {
       if (week === iso) return;
+      lastRead = null;
       week = iso;
       if (token) refresh();
     }

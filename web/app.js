@@ -1,4 +1,4 @@
-import {initDashboard} from './dashboard.js?v=0.41.0';
+import {initDashboard} from './dashboard.js?v=0.42.0';
 import {markRelease, parseRadar, RADAR, releaseTask, WISH} from './radar.js?v=0.41.0';
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.41.0';
 import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.41.0';
@@ -6,10 +6,10 @@ import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from '.
 import {initReturnLink} from './return-link.js?v=0.20.0';
 import {initNoteReader} from './note-reader.js?v=0.41.0';
 import {saveAttention, saveView} from './save-view.js?v=0.41.0';
-import {attentionDate, initAttention} from './attention.js?v=0.31.0';
+import {attentionDate, initAttention} from './attention.js?v=0.42.0';
 import {addTask, completeTask, reopenTask, updateTask} from './complete-task.js?v=0.41.0';
 import {firstPlanAction, insertTask, noteList, activeIdeas} from './today.js?v=0.41.0';
-import {initSchedule, clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.39.0';
+import {initSchedule, clearDay, dayFileFailed, readingTasks, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.42.0';
 import {initTaskEntry, initThoughtTransfer} from './task-entry.js?v=0.34.0';
 import {initNoteSearch} from './search-view.js?v=0.41.0';
 import {buildHandoffHistory} from './handoff.js?v=0.30.0';
@@ -24,14 +24,19 @@ const taskDraftShortcuts = [$('today-task-draft'), $('search-task-draft')];
 $('page-menu').addEventListener('click', event => {
   const link = event.target.closest('a');
   if (!link) return;
-  if (link.hash === '#connection') showFirstSettings(true);
+  if (link.hash === '#connection') {
+    const view = document.body.dataset.view;
+    if (!session && !firstVisit() && view !== 'connection' && view !== 'full') loginReturn = '#' + view;
+    showFirstSettings(true);
+  }
   else if (firstVisit()) showWorkspace();
 });
 
 let device = newDevice(), personal = false, stored = null, legacy = null, storageFault = false;
 let client = null, session = null, expiryTimer, pickerReady = false, pickerWindow = null, awaitingLogin = false, busy = false;
 let promptNext = null, hasConnected = false, readAt = '', refreshAfterBusy = false;
-let browseAll = false, startRoute = null;
+let browseAll = false, startRoute = null, loginReturn = null;
+let failedSources = new Set();
 let handoff = null, networkChanged = false;
 let taskPhraseSource = null;
 let returnCheck = null;
@@ -40,6 +45,12 @@ const planReads = new Map();
 const planCards = new Map();
 let resuming = false, releaseQueue = null;
 const dashboard = initDashboard({
+  onView(view) {
+    if (view !== 'connection') loginReturn = null;
+    if (!['connection','full','today'].includes(view) && firstVisit()) showWorkspace();
+    if (!session && !awaitingLogin && !resuming && client) connectionHint();
+    else if (session && $('status').dataset.routine) routineStatus();
+  },
   pick: section => chooseFile(section === 'ideas' ? 'To Do then.md' : undefined, section),
   open: openContextReader,
   onRelease: changeRelease,
@@ -66,14 +77,25 @@ const dashboard = initDashboard({
       openTaskDraft();
     }
   },
-  detach: id => {
-    const previous = device;
-    device = {...device, notes: device.notes.map(note => note.id === id ? {id, name: note.name} : note)};
-    if (!persist()) device = previous;
-    syncSearchFiles();
-    controls();
-  }
+  detach: note => bindCard(note, false),
+  restore: note => bindCard(note, true),
+  retry: refreshCard
 });
+function refreshCard(id) {
+  const others = device.notes.filter(n => n.id !== id).map(n => n.id);
+  return run(() => refreshAttention(others), 'overview');
+}
+function bindCard({id, name, section}, restore) {
+  const notes = device.notes;
+  if (!notes?.some(n => n.id === id && n.name === name && n.section === (restore ? undefined : section))) return false;
+  if (restore && section !== 'projects' && notes.some(n => n.section === section)) return false;
+  const previous = device;
+  device = {...device, notes:notes.map(n => n.id !== id ? n : restore ? {...n, section} : {id, name})};
+  if (!persist()) { device = previous; return false; }
+  syncSearchFiles();
+  controls();
+  return true;
+}
 const attention = initAttention($('today-attention'), openAttentionNote, dashboard);
 const reader = initNoteReader(readerSelectionChanged);
 let readerBackHash = '#today';
@@ -128,7 +150,34 @@ const search = initNoteSearch({
   }
 });
 
-function status(message, error = false) {
+function connectionHint() {
+  if ($('status').classList.contains('error')) return;
+  const view = document.body.dataset.view;
+  const hint = {
+    today: 'Подключи Drive, чтобы увидеть дела и записать мысль.',
+    week: 'Подключи Drive, чтобы увидеть дела на неделю и планы из заметок.',
+    ideas: 'Подключи Drive, чтобы открыть отложенные идеи.',
+    projects: 'Подключи Drive, чтобы открыть карточки проектов.',
+    radar: 'Подключи Drive, чтобы открыть подборку релизов и хотелки.',
+    library: 'Подключи Drive, чтобы читать выбранные заметки.',
+    notes: 'Подключи Drive, чтобы открыть мысли и ответы.'
+  };
+  status(hint[view] ?? 'Подключи Google Drive, чтобы открыть выбранные заметки.');
+}
+function routineStatus(message = '') {
+  const bar = $('status');
+  if (bar.classList.contains('error')) return;
+  const view = document.body.dataset.view;
+  const specific = ['ideas','projects','week','radar'].includes(view);
+  status(specific ? '' : message);
+  bar.dataset.routine = 'true';
+}
+function readSucceeded(id) {
+  if (failedSources.delete(id) && !failedSources.size) status('');
+}
+function status(message, error = false, sources = []) {
+  failedSources = new Set(sources);
+  delete $('status').dataset.routine;
   $('status').textContent = message;
   $('status').classList.toggle('error', error);
 }
@@ -704,7 +753,7 @@ function showPlanResult(result) {
   setPlanCard(result.meta.id, {action, message, fresh: true});
 }
 function planFailed(id, error) {
-  attention.unavailable(id);
+  attention.unavailable(id, error);
   if (error.access === 'file') {
     receipts.remove(id);
     deniedFileReads.add(id);
@@ -955,6 +1004,12 @@ function controls() {
   const locked = Boolean(busy || awaitingLogin || pickerWindow || resuming);
   const editingLocked = locked && !['search', 'return', 'plan', 'reader', 'overview'].includes(busy);
   const connected = Boolean(session && Date.now() < session.until);
+  document.body.toggleAttribute('data-drive', connected);
+  $('calendar-help').hidden = connected;
+  $('section-help').textContent = !navigator.onLine ? 'Нет сети. Восстанови соединение и повтори действие.' :
+    !connected ? '' : storageFault ? 'Проверь настройки хранения на этом устройстве.' :
+    locked ? 'Дождись завершения текущего действия.' :
+    !pickerReady ? 'Для выбора файла нужен Google Picker. Если он не загрузился, обнови страницу.' : '';
   updateWelcome(connected, locked);
   const draft = device.draft;
   const canWrite = writableNote(device.noteNames[device.activeId]);
@@ -970,7 +1025,7 @@ function controls() {
     new Date(session.until).toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'}) : '';
   $('connect').toggleAttribute('data-connected', connected);
   $('connect').textContent = awaitingLogin ? 'Ожидаем вход в Google…' : connected ? 'Google Drive подключён' :
-    (hasConnected || device.activeId || device.plan || device.readerId ? 'Подключиться снова' : 'Подключить Google Drive');
+    (hasConnected || device.activeId || device.plan || device.readerId || device.notes?.length ? 'Подключиться снова' : 'Подключить Google Drive');
   $('disconnect').disabled = editingLocked || !session;
   $('forget').disabled = editingLocked;
   sourceControls();
@@ -996,6 +1051,8 @@ function controls() {
   }
   $('pick').disabled = locked || !connected || !pickerReady;
   $('plan-pick').disabled = $('pick').disabled || !navigator.onLine;
+  $('agenda-pick').disabled = $('plan-pick').disabled;
+  $('agenda-retry').disabled = locked || !connected || !navigator.onLine;
   $('reader-pick').disabled = $('plan-pick').disabled || storageFault;
   $('reader-select').disabled = $('reader-name-filter').disabled = locked || !connected || !navigator.onLine || storageFault;
   $('radar-pick').disabled = $('reader-pick').disabled;
@@ -1139,7 +1196,7 @@ function finishDraft(message, verified) {
   receipts.confirm('thought', verified, draft, true);
   status(message);
 }
-function showRead(result, message) {
+function showRead(result, message, routine = false) {
   const draft = device.draft;
   const pending = draft?.op && draft.fileId === result.meta.id;
   const delivery = pending && recordDelivery(result.content, draft);
@@ -1156,13 +1213,14 @@ function showRead(result, message) {
     }
     message += ' Черновик сохранён. Для отправки нажми «Проверить и повторить».';
   }
-  status(message);
+  if (!pending && routine) routineStatus(document.body.dataset.view === 'today' ? 'Получено актуальное содержимое заметки.' : message);
+  else status(message);
 }
 function errorMessage(error) {
   return error instanceof TypeError || error.name === 'TimeoutError' ?
     'Не удалось связаться с Drive. Проверь интернет и повтори попытку.' : error.message || 'Не удалось выполнить операцию.';
 }
-function fail(error) {
+function fail(error, sourceId) {
   setHandoff(null);
   if (error.access === 'expired' || error.access === 'consent') {
     endSession();
@@ -1177,7 +1235,7 @@ function fail(error) {
   } else if (readAt) {
     $('fresh').textContent = 'Последнее чтение · ' + readAt + '. Данные могут быть устаревшими.';
   }
-  status(errorMessage(error), true);
+  status(errorMessage(error), true, sourceId ? [sourceId] : []);
 }
 async function run(action, operation = 'drive') {
   if (busy || awaitingLogin || pickerWindow) return;
@@ -1199,15 +1257,15 @@ async function run(action, operation = 'drive') {
   }
 }
 function applyReadError(id, error, report = false, planChecked = false) {
-  attention.unavailable(id);
+  attention.unavailable(id, error);
   if (error.access === 'expired' || error.access === 'consent') { fail(error); return; }
   if (error.access === 'file' || planChecked) planFailed(id, error);
   if (error.access === 'file' && id === device.readerId) reader.clear(errorMessage(error), true);
   dayFileFailed(id, error, errorMessage(error));
   const planOnly = device.plans?.some(plan => plan.id === id) && !device.fileIds.includes(id);
   search.unavailable(id, planOnly && error.access === 'file' ? planAccessMessage : errorMessage(error));
-  if (device.activeId === id) fail(error);
-  else if (report) status(errorMessage(error), true);
+  if (device.activeId === id) fail(error, id);
+  else if (report) status(errorMessage(error), true, [id]);
 }
 function denyCapture(id) {
   if (id === device.activeId && writableNote(device.noteNames[id])) {
@@ -1218,6 +1276,7 @@ function denyCapture(id) {
 }
 function showReaderAndAttention(result) {
   if (networkChanged || !navigator.onLine || !session || Date.now() >= session.until || deniedFileReads.has(result.meta.id)) return;
+  readSucceeded(result.meta.id);
   if (result.meta.capabilities?.canEdit === false) denyCapture(result.meta.id);
   reader.show(result);
   attention.show(result);
@@ -1232,6 +1291,7 @@ async function refreshFiles(ids, check = null, read = snapshot) {
   const fetchInSession = sessionRequest(current);
   return Promise.all([...new Set(ids.filter(Boolean))].map(async id => {
     try {
+      readingTasks(id, true);
       const result = await read(id, fetchInSession, device.noteNames[id]);
       if (session !== current || !device.fileIds.includes(id) || deniedFileReads.has(id)) return;
       const checkThis = check?.fileId === id;
@@ -1248,13 +1308,15 @@ async function refreshFiles(ids, check = null, read = snapshot) {
         if (checkThis) {
           show(result);
           status(handoff?.record ? message : 'Выбранную запись больше не удаётся определить в ' + result.meta.name + '.');
-        } else showRead(result, message);
+        } else showRead(result, message, true);
       }
       return true;
     } catch (error) {
       if (session === current && device.fileIds.includes(id) && (check?.fileId !== id || returnCheck === check)) {
         applyReadError(id, error);
       }
+    } finally {
+      if (session === current) readingTasks(id, false);
     }
   }));
 }
@@ -1268,7 +1330,7 @@ function readActive() {
   status('Читаем ' + device.noteNames[device.activeId] + ' из Drive…');
   return refreshFiles([device.activeId]);
 }
-function refreshAttention(excludedIds) {
+function refreshAttention(excludedIds, failures) {
   const current = session;
   const read = async (id, name) => {
     try {
@@ -1276,8 +1338,10 @@ function refreshAttention(excludedIds) {
       if (!current || current !== session || Date.now() >= current.until || networkChanged || !navigator.onLine || deniedFileReads.has(id)) {
         throw new Error('Данные заметки устарели.');
       }
+      readSucceeded(id);
       return result;
     } catch (error) {
+      failures?.add(id);
       if (current === session && error.access === 'file') applyReadError(id, error);
       throw error;
     }
@@ -1286,11 +1350,14 @@ function refreshAttention(excludedIds) {
   return attention.refresh(releaseQueue ? [...excludedIds, releaseQueue.id] : excludedIds, read);
 }
 function readOnConnect() {
-  status(device.activeId ? 'Читаем выбранные заметки из Drive…' : 'Google Drive подключён.');
+  const current = session;
+  routineStatus('Читаем выбранные заметки из Drive…');
   const refreshed = [device.activeId, ...dayIds()];
   const plans = [device.plan?.id, device.pinnedPlanId];
   return Promise.all([refreshFiles(refreshed), readPlans(plans), readReader(),
-    refreshAttention([...refreshed, ...plans, device.readerId])]);
+    refreshAttention([...refreshed, ...plans, device.readerId])]).then(() => {
+      if (session === current && !device.activeId && $('status').dataset.routine) routineStatus();
+    });
 }
 function connected(response) {
   if (!awaitingLogin) return;
@@ -1325,7 +1392,12 @@ function startSession(token, until) {
   hasConnected = true;
   expiryTimer = setTimeout(expire, until - Date.now());
   controls();
-  if (device.activeId || device.plan || device.readerId) run(readOnConnect, device.activeId ? 'drive' : 'plan');
+  status('');
+  if (loginReturn && document.body.dataset.view === 'connection') dashboard.navigate(loginReturn, true);
+  if (device.activeId || device.plan || device.readerId || hasOverviewSources()) run(readOnConnect, device.activeId ? 'drive' : 'plan');
+  else if (['ideas','projects','week','radar','today','library','notes','search'].includes(document.body.dataset.view)) {
+    routineStatus();
+  }
   else if (firstVisit()) {
     status('Google Drive подключён.');
     $('welcome-title').focus();
@@ -1357,9 +1429,7 @@ function initAuth() {
         'Окно входа не открылось. Разреши всплывающее окно для My Day и нажми кнопку подключения.', true);
       controls();
     }});
-  const selectedName = device.noteNames[device.activeId] || device.plan?.name;
-  if (!session && !resuming) status(selectedName ? 'Нажми «Подключиться снова», чтобы открыть ' + selectedName + '.' :
-    'Нажми «Подключить Google Drive», затем выбери файл.');
+  if (!session && !resuming) connectionHint();
   controls();
 }
 function pickerFailed() {
@@ -1373,7 +1443,7 @@ $('connect').onclick = () => {
   if (!client || resuming || busy || awaitingLogin || pickerWindow || session) return;
   const withCalendar = personal && device.calendarOnLogin && !storageFault;
   awaitingLogin = withCalendar ? 'both' : 'drive';
-  status('Заверши вход в окне Google. После входа My Day откроет выбранную заметку.');
+  status('Заверши вход в окне Google.');
   controls();
   const prompt = promptNext ?? (personal && (device.activeId || device.plan) ? '' : 'select_account');
   promptNext = null;
@@ -1548,7 +1618,7 @@ function chooseFile(expectedName, purpose = 'note') {
             rememberFile(id, name);
             listFiles();
             persist();
-            status(name + ' — источник обзора «Сегодня».');
+            routineStatus(name + ' — источник обзора «Сегодня».');
           } else {
             selectId(id, name);
             showRead(result, name + ' — файл прочитан из Drive.');
@@ -1848,6 +1918,8 @@ $('plan-pin').onclick = () => {
 for (const button of document.querySelectorAll('[data-day-pick]')) {
   button.onclick = () => chooseFile(button.dataset.dayPick);
 }
+$('agenda-pick').onclick = () => chooseFile(TASKS);
+$('agenda-retry').onclick = () => run(() => refreshFiles([preferredFile(device, TASKS)]), 'overview');
 async function refreshOverview(check = null) {
   schedule.refresh();
   const current = session;
@@ -1864,18 +1936,21 @@ async function refreshOverview(check = null) {
     if (id === pinned) shared.set(id, result);
     return result;
   };
+  const failures = new Set();
   const [refreshed, planOK, datesOK] = await Promise.all([
     refreshFiles(files, check, readFile),
     pinned ? readPlan(pinned, false, (...args) => shared.get(pinned) ?? planSnapshot(...args)) : true,
-    refreshAttention([...files, pinned])
+    refreshAttention([...files, pinned], failures)
   ]);
   if (!current || current !== session || refreshAfterBusy || storageFault) return;
   if (Date.now() >= current.until) { expire(); return; }
   if ($('status').classList.contains('error')) return;
   if (networkChanged || !navigator.onLine || !planOK || !datesOK || refreshed.some(ok => !ok)) {
-    status('Не удалось обновить весь обзор. Проверь состояние источников ниже.', true);
+    if (!planOK) failures.add(pinned);
+    [...new Set(files)].forEach((id, i) => { if (!refreshed[i]) failures.add(id); });
+    status('Не удалось обновить весь обзор. Проверь состояние источников ниже.', true, failures);
   } else {
-    status('Обзор обновлён из Drive.');
+    routineStatus('Обзор обновлён из Drive.');
   }
 }
 $('today-refresh').onclick = () => run(() => refreshOverview(
@@ -2300,7 +2375,7 @@ if (attempt) {
         return;
       }
     } catch { /* Fall back to an explicit connection. */ }
-    status('Нажми «Подключиться снова», чтобы открыть выбранные заметки.');
+    connectionHint();
     controls();
   });
 }

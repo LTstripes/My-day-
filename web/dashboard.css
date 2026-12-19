@@ -1,4 +1,4 @@
-:root{color-scheme:light;--bg:#f6f7f4;--card:#fff;--ink:#1e322e;--dim:#64746f;--line:#e4e9e4;--wash:#f3f6f3;--green:#116958;--deep:#116252;--mint:#e3f3eb;--purple:#74559b;--lilac:#f3effb;--amber:#a35a22;--peach:#fff1dd;--pink:#b76357;--rose:#fcece7;--sky:#e9f2fc;--blue:#386799;--shadow:0 3px 8px #21352f04,0 1px 2px #21352f05;--serif:Georgia,'Times New Roman',serif}
+:root{color-scheme:light;--bg:#f6f7f4;--card:#fff;--ink:#1e322e;--dim:#50645e;--line:#e4e9e4;--wash:#f3f6f3;--green:#116958;--deep:#116252;--mint:#e3f3eb;--purple:#74559b;--lilac:#f3effb;--amber:#a35a22;--peach:#fff1dd;--pink:#b76357;--rose:#fcece7;--sky:#e9f2fc;--blue:#386799;--shadow:0 3px 8px #21352f04,0 1px 2px #21352f05;--serif:Georgia,'Times New Roman',serif}
 :root.dark{color-scheme:dark;--bg:#101b1a;--card:#192725;--ink:#edf3ec;--dim:#adc1bc;--line:#30413f;--wash:#233633;--green:#8fdbc4;--deep:#196955;--mint:#1e4038;--purple:#d0b3f4;--lilac:#332c47;--amber:#edbb8f;--peach:#422f21;--pink:#f2b3a8;--rose:#472e2d;--sky:#25384e;--blue:#9bc5ee;--shadow:none}
 body{margin:0;color:var(--ink);background:var(--bg);font:15px/1.48 'Segoe UI',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 h1{font:normal clamp(35px,3.6vw,52px)/1.12 var(--serif);letter-spacing:-1.6px}
@@ -85,8 +85,8 @@ nav .i { width:18px; height:18px }
 [data-cards] > div { margin-top:12px; padding-top:8px; border-top:1px solid var(--line) }
 [data-cards] ul { max-height:18rem; overflow:auto }
 [data-cards] button,[data-section] { background:none; color:var(--green); padding:4px 0; min-height:36px; font-weight:550; text-align:left }
-[data-cards] .detach { float:right; width:36px; text-align:center; font-size:20px; color:var(--dim) }
-.card-link { max-width:calc(100% - 40px); overflow-wrap:anywhere }
+[data-cards] .detach { display:block; font-size:.9375rem; color:var(--dim); margin-top:6px }
+.card-link { max-width:100%; overflow-wrap:anywhere }
 #projects [data-cards] > div { background:var(--mint); border:0; padding:10px 16px; border-radius:14px }
 #projects [data-cards] > div:nth-child(even) { background:var(--peach) }
 #today .day-focus { padding:12px 4px }
@@ -192,7 +192,18 @@ body:not([data-view=full]) #library .source-head a { color:var(--green); font-we
 .due-field input { min-width:0; width:100%; box-sizing:border-box }
 .calendar-tools { color:var(--dim); margin:10px 0; border-top:1px solid var(--line); padding-top:6px }
 .calendar-tools button { background:transparent; padding-inline:0 }
-#calendar-status { font-size:13px }
+#calendar-status,#agenda-task-status,#section-help,#today [data-state],#today-plan-state,#reader-state,#drive-until,#idea-help,#release-help { font-size:.9375rem }
+#agenda-task-status { flex:1 1 12em }
+#agenda-source { margin-bottom:0 }
+#agenda-source + .calendar-tools { margin-top:2px; border:0 }
+body[data-view=full] #agenda-source,
+body:not([data-view=full]) #today-tasks [data-state],
+body:not([data-drive],[data-view=full]) :is([data-cards],#agenda-source,#radar-empty,#today-context [data-state],#calendar-connect,#agenda-add,#plans,#today-context,#review),
+body:not([data-drive],[data-view=full]) #today-tasks:not(:has(#task-entry:not([hidden]))),
+#section-help:empty,.connection-bar #status:empty { display:none }
+body:not([data-drive],[data-view=full]) #today-tasks:not(:has(#task-entry:not([hidden]))) + .day-side { grid-column:1/-1 }
+#section-help { margin:4px 0 12px }
+#week .appointment { font-size:1rem; font-weight:500 }
 .appointment { display:flex; gap:4px 14px; flex-wrap:wrap; background:var(--sky); color:var(--blue); padding:9px 12px; margin-top:8px; border-radius:10px }
 .appointment time { font-weight:600 }
 .appointment :is(a,span) { flex:1 1 140px; min-width:0 }
@@ -225,7 +236,7 @@ body[data-view=week] .today-list-hint { display:none }
 #projects [data-cards] strong { color:var(--green); font-size:14px }
 #projects .card-link::after { content:""; position:absolute; inset:0; border-radius:14px }
 #projects .card-link:hover::after,#projects .card-link:focus-visible::after { box-shadow:inset 0 0 0 2px var(--green) }
-#projects .detach { position:relative; z-index:1 }
+#projects :is(.detach,.retry-card) { position:relative; z-index:1 }
 #radar-sources:not(:empty) { margin-top:22px }
 #radar-sources button { font-size:14px; color:var(--green); background:transparent; padding:4px }
 #radar-sources .detach { color:var(--dim) }
@@ -245,9 +256,24 @@ body[data-view=week] .today-list-hint { display:none }
 .releases p { font-size:14px; margin:6px 0 0 }
 
 .releases article > div { clear:both; display:flex; flex-wrap:wrap; gap:6px; margin-top:12px }
-#radar button { font-size:13px; font-weight:500; color:var(--green); background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:6px 10px; min-height:34px }
+#radar button { font-size:.9375rem; font-weight:500; color:var(--green); background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:6px 10px; min-height:34px }
 #radar-filters:not(:empty) { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px }
-#radar button[aria-pressed="true"], #radar button:hover { background:var(--green); color:var(--on) }
+#radar-filters button[aria-pressed="true"] { background:var(--green); color:var(--on) }
+#radar article button[aria-pressed] { border-radius:2em }
+#radar article button[aria-pressed="true"] { border:2px solid currentColor; color:var(--purple); background:var(--lilac); font-weight:650 }
+#radar button:enabled:hover { box-shadow:inset 0 0 0 2px currentColor }
+:is([data-cards],#radar-sources,.calendar-tools) button:enabled:hover,[data-section]:enabled:hover { text-decoration:underline }
+:is(button,a,summary):focus-visible { outline:3px solid var(--green); outline-offset:3px }
+button:disabled { cursor:not-allowed }
+#page-menu { flex-wrap:wrap; height:auto; min-height:76px }
+#page-menu nav { flex-wrap:wrap; min-height:inherit }
+@media(max-width:880px) {
+  #page-menu { min-height:62px }
+  #page-menu nav { min-height:0 }
+  #page-menu nav a { font-size:.8rem; flex:1 0 auto }
+  html { scroll-padding-bottom:max(88px,7rem) }
+  main { padding-bottom:max(98px,8rem) }
+}
 #radar-status:empty { display:none }
 #radar-hidden { margin-top:16px }
 #radar-hidden summary { font-size:15px; font-weight:500; color:var(--dim) }
