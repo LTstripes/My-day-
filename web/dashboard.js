@@ -1,5 +1,5 @@
 import {contentLines, firstPlanAction, noteList} from './today.js?v=0.34.0';
-import {markLabel, marks, parseRadar, RADAR} from './radar.js?v=0.37.0';
+import {markLabel, marks, parseRadar, RADAR, WISH} from './radar.js?v=0.38.0';
 
 const $ = id => document.getElementById(id);
 
@@ -37,7 +37,7 @@ function preview(content, section) {
   return [text.length > 240 ? text.slice(0, 239) + '…' : text || 'Открыть заметку целиком'];
 }
 
-export function initDashboard({pick, open, detach, planIdea, onRelease}) {
+export function initDashboard({pick, open, detach, planIdea, planRelease, onRelease}) {
   document.querySelector('.hero').insertAdjacentHTML('afterbegin', scene());
   const theme = $('theme');
   function setTheme(dark) {
@@ -127,8 +127,9 @@ export function initDashboard({pick, open, detach, planIdea, onRelease}) {
       radar.querySelector('summary span').textContent = '';
       return;
     }
+    const wishes = data.visible.filter(row => row.mark === WISH).length;
     const count = data.visible.length ? data.visible.length + ' в подборке' : 'Все релизы скрыты';
-    radar.querySelector('summary span').textContent = [data.issue, count].filter(Boolean).join(' · ');
+    radar.querySelector('summary span').textContent = [data.issue, count, wishes ? '♥ ' + wishes : ''].filter(Boolean).join(' · ');
     const editable = data.issue && data.canEdit;
     if (!editable) $('radar-status').textContent = 'Радар доступен только для чтения.';
 
@@ -136,7 +137,8 @@ export function initDashboard({pick, open, detach, planIdea, onRelease}) {
       const button = element('button', label);
       button.type = 'button';
       button.setAttribute('aria-label', [label, row.title, row.type].join(' · '));
-      button.onclick = () => onRelease({id:files[0].id, version:data.version, row}, mark);
+      const target = {id:files[0].id, version:data.version, row};
+      button.onclick = () => mark === null ? planRelease(target) : onRelease(target, mark);
       return button;
     }
     for (const group of ['Уже вышло', 'Скоро']) {
@@ -148,22 +150,32 @@ export function initDashboard({pick, open, detach, planIdea, onRelease}) {
       for (const row of rows) {
         const item = element('article', '');
         item.dataset.category = row.category;
+        if (row.mark === WISH) item.dataset.wish = '';
         const link = element('a', row.title + ' ↗');
         link.href = row.link;
         link.rel = 'noopener noreferrer';
         link.target = '_blank';
         item.append(element('small', row.date + ' · ' + row.type), link, element('p', row.reason));
+        const buttons = element('div','');
+        const plan = action(row, null, 'В планы');
+        plan.className = 'plan-release';
+        buttons.append(plan);
         if (editable) {
-          const buttons = element('div','');
+          const wish = row.mark === WISH;
+          const toggle = action(row, wish ? '' : WISH, wish ? '♥ В хотелках' : '♡ Хочу');
+          toggle.setAttribute('aria-pressed', String(wish));
+          toggle.title = wish ? 'Убрать из хотелок' : 'Сохранить без даты';
+          buttons.prepend(toggle);
           for (const mark of marks.keys()) buttons.append(action(row, mark, markLabel(row, mark)));
-          item.append(buttons);
         }
+        item.append(buttons);
         column.append(item);
       }
       list.append(column);
     }
     const categories = ['Кино и сериалы', 'Книги', 'Винил'].filter(name =>
       data.visible.some(row => row.category === name));
+    if (wishes) categories.push('Хотелки');
     if (!categories.includes(radarFilter)) radarFilter = 'Все';
     if (categories.length > 1) {
       function select(name) {
@@ -171,13 +183,14 @@ export function initDashboard({pick, open, detach, planIdea, onRelease}) {
         for (const button of filters.children) button.setAttribute('aria-pressed', String(button.value === name));
         for (const column of list.children) {
           for (const item of column.querySelectorAll('article')) {
-            item.hidden = name !== 'Все' && item.dataset.category !== name;
+            item.hidden = name === 'Хотелки' ? !item.hasAttribute('data-wish') :
+              name !== 'Все' && item.dataset.category !== name;
           }
           column.hidden = !column.querySelector('article:not([hidden])');
         }
       }
       for (const name of ['Все', ...categories]) {
-        const button = element('button', name);
+        const button = element('button', name === 'Хотелки' ? '♥ Хотелки · ' + wishes : name);
         button.type = 'button';
         button.value = name;
         button.onclick = () => select(name);

@@ -128,8 +128,8 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
 }
 </style>
 <link rel="icon" type="image/svg+xml" href="./web/favicon.svg">
-<link rel="stylesheet" href="./web/dashboard.css?v=0.37.0">
-<script type="module" src="./web/app.js?v=0.37.0"></script>
+<link rel="stylesheet" href="./web/dashboard.css?v=0.38.0">
+<script type="module" src="./web/app.js?v=0.38.0"></script>
 </head><body class="first-visit"><main>
 <header id="page-menu">
   <a class="brand" href="#today"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M6 24a14 14 0 0 1 28 0Z" fill="#eba953"/><path d="M2 24q10-7 21 0t15-2Q33 35 20 35T2 24Z" fill="currentColor"/><path d="M5 28q9-5 18 0t12 0" stroke="white" stroke-width="1.7"/><path d="M20 6V2M9 9 7 6M31 9l2-3" stroke="#d3933f" stroke-width="2" stroke-linecap="round"/></svg>My Day</a>
@@ -149,7 +149,13 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
 <div id="welcome" hidden>
   <section id="welcome-choices" aria-labelledby="welcome-title" hidden>
     <h2 id="welcome-title" tabindex="-1">С чего начать?</h2>
-    <p>Выбери, что нужно сейчас. My Day попросит открыть соответствующий файл в Google Drive.</p>
+    <div id="quick-start">
+      <button type="button" id="find-files" aria-controls="found-files">Найти мои файлы</button>
+      <p class="meta muted" id="find-info" role="status">Уже пользовался «Моим днём»? Найди разрешённые заметки без ключа Picker.</p>
+      <div id="found-files"></div>
+      <button type="button" id="open-files" hidden>Открыть выбранные</button>
+    </div>
+    <p class="meta muted">Или выбери новый файл через Google Picker</p>
     <div class="actions"><button type="button" id="welcome-thought">Записать мысль</button><button type="button" class="secondary" id="welcome-tasks">Открыть дела</button></div>
     <p id="welcome-picker-error" class="source-state error" role="status" hidden></p>
     <button type="button" id="welcome-other" class="quiet-button">Планы и другие файлы</button>
@@ -434,5 +440,5 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
     <div class="actions"><button id="edit-save" type="submit">Сохранить</button><button class="secondary" id="edit-cancel" type="button">Отмена</button></div>
   </form>
 </dialog>
-<footer><small>My Day · 0.37.0</small></footer>
+<footer><small>My Day · 0.38.0</small></footer>
 </main></body></html>

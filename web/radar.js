@@ -5,6 +5,13 @@ import {conditionalWrite, selectionError} from './conditional-write.js?v=0.16.0'
 export const RADAR = 'Releases_Radar.md';
 export const marks = new Map([['x', 'Посмотрел'], ['-', 'Неинтересно'], ['~', 'Уже знаю']]);
 
+export const WISH = '♥';
+export function releaseTask(row) {
+  const verb = row.category === 'Книги' ? 'Прочитать' : row.category === 'Винил' ? 'Найти на виниле' : 'Посмотреть';
+  const text = (verb + ' «' + row.title + '»').replace(/\s+/g, ' ');
+  return text.length > 300 ? text.slice(0, 298).trimEnd() + '…»' : text;
+}
+
 function category(type) {
   if (/^книг/iu.test(type)) return 'Книги';
   if (/^винил/iu.test(type)) return 'Винил';
@@ -29,7 +36,7 @@ export function parseRadar(content) {
       continue;
     }
     if (!group) continue;
-    const match = /^- (?:\[([xX~-])\] )?\[([^\]]+)\]\((https:\/\/[^\s)]+)\) · ((?:\d\d\.)?\d\d\.\d{4}) · (.+?) · (.+)$/u.exec(text);
+    const match = /^- (?:\[([xX~♥-])\] )?\[([^\]]+)\]\((https:\/\/[^\s)]+)\) · ((?:\d\d\.)?\d\d\.\d{4}) · (.+?) · (.+)$/u.exec(text);
     if (!match) continue;
     const [, mark = '', title, link, date, type, reason] = match;
     if (!URL.canParse(link)) continue;
@@ -37,14 +44,15 @@ export function parseRadar(content) {
   }
   // A changed date or a new source must not revive the same title and season.
   const key = row => row.category + ':' + row.title.normalize('NFC').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();
-  const hidden = rows.filter(row => row.mark);
+  const hidden = rows.filter(row => marks.has(row.mark));
+  const wishes = new Set(rows.filter(row => row.mark === WISH).map(key));
   const seen = new Set(hidden.map(key));
   const visible = rows.filter(row => {
-    if (seen.has(key(row))) return false;
+    if (seen.has(key(row)) || (row.mark !== WISH && wishes.has(key(row)))) return false;
     seen.add(key(row));
     return true;
   });
-  return {issue, visible, hidden};
+  return {issue, visible, hidden, rows};
 }
 
 export async function markRelease({id, version, row}, mark, request) {
@@ -56,18 +64,21 @@ export async function markRelease({id, version, row}, mark, request) {
   }
   const data = parseRadar(current.content);
   const original = [...data.visible, ...data.hidden].find(item => item.lineIndex === row.lineIndex);
+  const allowed = marks.has(row.mark) ? mark === '' :
+    marks.has(mark) || (row.mark === WISH ? mark === '' : mark === WISH);
   if (!data.issue || current.meta.version !== version || !original || original.title !== row.title ||
-      original.link !== row.link || original.mark !== row.mark || (row.mark ? mark !== '' : !marks.has(mark))) {
+      original.link !== row.link || original.mark !== row.mark || !allowed) {
     throw selectionError(current, stale);
   }
   const lines = current.content.split(/(\r\n|[\r\n])/);
   const index = row.lineIndex * 2;
-  const prefix = row.mark ? /^- \[[xX~-]\] (?=\[)/ : /^- (?=\[)/;
+  const prefix = row.mark ? /^- \[[xX~♥-]\] (?=\[)/ : /^- (?=\[)/;
   if (!prefix.test(lines[index])) throw selectionError(current, 'Проверь оформление строки в Obsidian.');
   lines[index] = lines[index].replace(prefix, mark ? '- [' + mark + '] ' : '- ');
   const content = lines.join('');
   const next = parseRadar(content);
-  const moved = (mark ? next.hidden : next.visible).find(item => item.lineIndex === row.lineIndex);
+  const candidates = row.mark === WISH && !mark ? next.rows : marks.has(mark) ? next.hidden : next.visible;
+  const moved = candidates.find(item => item.lineIndex === row.lineIndex);
   if (moved?.mark !== mark || moved.title !== row.title || moved.link !== row.link) {
     throw selectionError(current, 'Проверь разметку или повторяющиеся названия в заметке радара.');
   }
