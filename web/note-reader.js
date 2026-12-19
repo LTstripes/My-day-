@@ -1,3 +1,4 @@
+import {parseRadar, RADAR, releaseCard} from './radar.js?v=0.39.0';
 import {noteView} from './note-views.js?v=0.16.0';
 import {mountChart} from './note-chart.js?v=0.16.0';
 import {initNoteFind} from './note-find.js?v=0.26.0';
@@ -22,16 +23,41 @@ export function initNoteReader(onSelectionChange = () => {}) {
   function render() {
     content.replaceChildren();
     const visible = Boolean(current);
+    $('reader-title').textContent = visible ? sourceName.replace(/\.md$/i, '') : 'Читать заметку';
     $('reader-display').hidden = !visible;
     link.hidden = !visible;
     validChart = null;
     if (!visible) { link.removeAttribute('href'); onSelectionChange(); return; }
     link.href = 'https://drive.google.com/open?id=' + encodeURIComponent(sourceId);
-    const result = noteView(current.content, {override, defaultView});
+    const radar = sourceName === RADAR ? parseRadar(current.content) : null;
+    const cards = Boolean(radar?.rows.length);
+    view.querySelector('[value=cards]').hidden = !cards;
+    const result = cards && (!override || override === 'cards') ? {view:'cards'} :
+      noteView(current.content, {override:override === 'cards' ? null : override, defaultView});
     view.value = result.view;
     $('reader-full').hidden = result.view === 'text';
     $('reader-notice').textContent = result.notice || '';
-    if (result.view === 'text') {
+    if (result.view === 'cards') {
+      const list = make('div', '');
+      list.className = 'releases';
+      for (const group of ['Уже вышло', 'Скоро']) {
+        const rows = radar.visible.filter(row => row.group === group);
+        if (!rows.length) continue;
+        const column = make('div', '');
+        if (group === 'Скоро') column.className = 'upcoming';
+        column.append(make('h4', group), ...rows.map(row => releaseCard(row, true)));
+        list.append(column);
+      }
+      content.append(list);
+      if (radar.hidden.length) {
+        const history = make('details', '');
+        const hidden = make('div', '');
+        hidden.className = 'releases';
+        hidden.append(...radar.hidden.map(row => releaseCard(row, true)));
+        history.append(make('summary', 'Скрытые · ' + radar.hidden.length), hidden);
+        content.append(history);
+      }
+    } else if (result.view === 'text') {
       content.append(make('pre', result.text));
     } else if (result.view === 'chart') {
       mountChart(content, result.tables, chartDraft ?? result.chart, (draft, selection) => {
@@ -111,7 +137,7 @@ export function initNoteReader(onSelectionChange = () => {}) {
     },
     opened() { return current; },
     selection() {
-      if (!current || (view.value === 'chart' && !validChart)) return null;
+      if (!current || view.value === 'cards' || (view.value === 'chart' && !validChart)) return null;
       const meta = current.meta;
       return {fileId:meta.id, name:meta.name, version:meta.version, canEdit:Boolean(meta.capabilities?.canEdit),
         view:view.value, ...(validChart ? {chart:{...validChart}} : {})};
@@ -125,6 +151,7 @@ export function initNoteReader(onSelectionChange = () => {}) {
     },
     show(result) {
       if (result.meta.id !== sourceId || result.meta.name !== sourceName) return;
+      if (sourceName === RADAR && current && BigInt(current.meta.version) > BigInt(result.meta.version)) return;
       if (chartDraft && current?.meta.version !== result.meta.version) {
         // Line numbers disambiguate identical tables only in their original snapshot.
         delete chartDraft.line;

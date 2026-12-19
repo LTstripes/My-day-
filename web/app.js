@@ -1,15 +1,15 @@
-import {initDashboard} from './dashboard.js?v=0.38.0';
-import {markRelease, parseRadar, RADAR, releaseTask, WISH} from './radar.js?v=0.38.0';
+import {initDashboard} from './dashboard.js?v=0.39.0';
+import {markRelease, parseRadar, RADAR, releaseTask, WISH} from './radar.js?v=0.39.0';
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.14.0';
 import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.38.1';
 import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.18.1';
 import {initReturnLink} from './return-link.js?v=0.20.0';
-import {initNoteReader} from './note-reader.js?v=0.28.0';
+import {initNoteReader} from './note-reader.js?v=0.39.0';
 import {saveAttention, saveView} from './save-view.js?v=0.18.0';
 import {attentionDate, initAttention} from './attention.js?v=0.31.0';
 import {addTask, completeTask, reopenTask, updateTask} from './complete-task.js?v=0.34.0';
 import {firstPlanAction, insertTask, noteList} from './today.js?v=0.34.0';
-import {initSchedule, clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.38.1';
+import {initSchedule, clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.39.0';
 import {initTaskEntry, initThoughtTransfer} from './task-entry.js?v=0.34.0';
 import {initNoteSearch} from './search-view.js?v=0.26.0';
 import {buildHandoffHistory} from './handoff.js?v=0.30.0';
@@ -38,7 +38,7 @@ let returnCheck = null;
 let hiddenSince = null, overviewDue = false;
 const planReads = new Map();
 const planCards = new Map();
-let resuming = false;
+let resuming = false, releaseQueue = null;
 const dashboard = initDashboard({
   pick: section => chooseFile(section === 'ideas' ? 'To Do then.md' : undefined, section),
   open: openContextReader,
@@ -48,7 +48,8 @@ const dashboard = initDashboard({
     const blocker = taskDraftBlocker(taskSource());
     if (blocker) { feedback(blocker); $('radar-status').scrollIntoView({block:'nearest'}); return; }
     const source = {fileId:id, name:RADAR, kind:'release', row};
-    const selected = () => device.notes?.some(note => note.id === id && note.name === RADAR && note.section === 'projects');
+    const selected = () => ['radar', 'full'].includes(document.body.dataset.view) &&
+      device.notes?.some(note => note.id === id && note.name === RADAR && note.section === 'projects');
     if (await copyToTaskDraft(source, releaseTask(row), selected, feedback)) {
       taskEntry.message('Выбери дату и нажми «Добавить дело». Карточка останется в радаре.');
       openTaskDraft();
@@ -921,7 +922,8 @@ function renderAttentionEditor() {
 function updateAttentionButtons() {
   const opened = reader.opened();
   const input = $('reader-attention-date');
-  const reason = opened && !readerNote(opened.meta.id, opened.meta.name) ? 'Дата внимания доступна для файла, выбранного в «Моих заметках».' :
+  const reason = releaseQueue && opened?.meta.id === releaseQueue.id ? 'Сохраняю отметки радара…' :
+    opened && !readerNote(opened.meta.id, opened.meta.name) ? 'Дата внимания доступна для файла, выбранного в «Моих заметках».' :
     opened?.meta.name === TEST_FILE ? 'Для даты внимания выбери обычную заметку Markdown.' :
     opened && !opened.meta.capabilities?.canEdit ? 'Для изменения даты нужен доступ на редактирование.' : '';
   const locked = busy || !session || Date.now() >= session.until || !navigator.onLine || storageFault || !opened || reason;
@@ -941,7 +943,8 @@ function readerSelectionChanged() {
 function updateViewSaveButton() {
   const selected = reader.selection();
   const locked = busy || !session || Date.now() >= session.until || !navigator.onLine || storageFault;
-  const reason = selected && !readerNote(selected.fileId, selected.name) ? 'Вид этого источника можно переключать при чтении.' :
+  const reason = releaseQueue && selected?.fileId === releaseQueue.id ? 'Сохраняю отметки радара…' :
+    selected && !readerNote(selected.fileId, selected.name) ? 'Вид этого источника можно переключать при чтении.' :
     selected?.name === TEST_FILE ? 'Для тестового шаблона доступно только временное переключение вида.' :
     selected && !selected.canEdit ? 'Для сохранения вида нужен доступ на редактирование.' : '';
   $('reader-save').disabled = Boolean(locked || !selected || reason);
@@ -965,6 +968,8 @@ function controls() {
   $('remember').disabled = locked;
   $('key').disabled = $('project').disabled = locked;
   $('connect').disabled = locked || !client || connected;
+  $('drive-until').textContent = connected ? 'Доступ до ' +
+    new Date(session.until).toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'}) : '';
   $('connect').toggleAttribute('data-connected', connected);
   $('connect').textContent = awaitingLogin ? 'Ожидаем вход в Google…' : connected ? 'Google Drive подключён' :
     (hasConnected || device.activeId || device.plan || device.readerId ? 'Подключиться снова' : 'Подключить Google Drive');
@@ -996,7 +1001,8 @@ function controls() {
   $('reader-pick').disabled = $('plan-pick').disabled || storageFault;
   $('reader-select').disabled = $('reader-name-filter').disabled = locked || !connected || !navigator.onLine || storageFault;
   $('radar-pick').disabled = $('reader-pick').disabled;
-  dashboard.controls($('reader-pick').disabled, $('reader-select').disabled);
+  $('radar-refresh').disabled = $('reader-select').disabled || Boolean(releaseQueue);
+  dashboard.controls($('reader-pick').disabled, $('reader-select').disabled, busy === 'text-to-task' && connected && navigator.onLine && !storageFault);
   updateNotePin();
   $('today-pinned-notes').hidden = !connected || !$('today-note-links').childElementCount;
   for (const button of $('today-note-links').children) button.disabled = $('reader-select').disabled;
@@ -1038,6 +1044,7 @@ function controls() {
 }
 
 function endSession() {
+  releaseQueue = null;
   clearFound();
   schedule.reset();
   startRoute = null;
@@ -1276,7 +1283,8 @@ function refreshAttention(excludedIds) {
       throw error;
     }
   };
-  return attention.refresh(excludedIds, read);
+  // A pending writer already refreshes this file, including its attention date.
+  return attention.refresh(releaseQueue ? [...excludedIds, releaseQueue.id] : excludedIds, read);
 }
 function readOnConnect() {
   status(device.activeId ? 'Читаем выбранные заметки из Drive…' : 'Google Drive подключён.');
@@ -1582,35 +1590,77 @@ $('source-remove').onclick = () => {
   controls();
 };
 $('pick').onclick = () => chooseFile();
-function changeRelease(target, mark) {
+// One file, one writer. Each following mark starts from the previous verified bytes.
+async function changeRelease({id, snapshot, row}, mark) {
   const current = session;
-  const selected = () => current && session === current && !storageFault &&
-    device.notes?.some(note => note.id === target.id && note.name === RADAR && note.section === 'projects');
-  if (!selected() || !navigator.onLine) return;
-  return run(async () => {
-    const send = sessionRequest(current);
-    const request = (url, options) => {
-      if (!selected() || networkChanged || !navigator.onLine) throw new Error('Источник или соединение изменились. Обнови обзор.');
-      return send(url, options);
-    };
-    const message = $('radar-status');
-    message.textContent = 'Сохраняю отметку…';
-    try {
-      const result = await markRelease(target, mark, request);
-      if (!selected() || networkChanged) return;
-      updateSources(result);
-      message.textContent = mark === WISH ? 'Добавлено в «Хотелки».' :
-        !mark && target.row.mark === WISH ? 'Убрано из хотелок.' :
-        mark ? 'Скрыто. Вернуть можно в списке «Скрытые».' : 'Релиз снова в подборке.';
-    } catch (error) {
-      if (!selected()) return;
-      if (error.current) updateSources(error.current);
-      if (error.access) applyReadError(target.id, error, true);
-      else if (!networkChanged) message.textContent = error.uncertain ?
-        'Не удалось подтвердить отметку. Обнови обзор, чтобы сверить её с Drive.' : errorMessage(error);
+  const selected = () => current && session === current && !storageFault && navigator.onLine &&
+    device.notes?.some(note => note.id === id && note.name === RADAR && note.section === 'projects');
+  if (!selected() || dashboard.snapshot(id) !== snapshot) return;
+  const message = $('radar-status');
+  if (releaseQueue) {
+    if (releaseQueue.id !== id || releaseQueue.snapshot.meta.version !== snapshot.meta.version) {
+      message.textContent = 'Подборка обновляется. Дождись сохранения и выбери снова.';
+      return;
     }
-  }, 'release');
+    releaseQueue.jobs.set(row.lineIndex, {row, mark});
+    dashboard.pending(releaseQueue.jobs.keys());
+    return;
+  }
+  const queue = releaseQueue = {id, snapshot, jobs:new Map([[row.lineIndex, {row, mark}]])};
+  const send = sessionRequest(current);
+  const request = (url, options) => {
+    if (queue !== releaseQueue || !selected() || !dashboard.snapshot(id) || deniedFileReads.has(id)) {
+      throw new Error('Источник или соединение изменились. Обнови обзор.');
+    }
+    return send(url, options);
+  };
+  try {
+    controls();
+    for (const [line, job] of queue.jobs) {
+      dashboard.pending(queue.jobs.keys());
+      message.textContent = 'Сохраняю отметки…';
+      const result = await markRelease(queue.snapshot, job.row, job.mark, request);
+      if (queue !== releaseQueue || !selected()) return;
+      queue.jobs.delete(line);
+      queue.snapshot = result;
+      updateSources(result);
+      message.textContent = job.mark === WISH ? 'Добавлено в «Хотелки».' :
+        !job.mark && job.row.mark === WISH ? 'Убрано из хотелок.' :
+        job.mark ? 'Скрыто. Вернуть можно в списке «Скрытые».' : 'Релиз снова в подборке.';
+    }
+  } catch (error) {
+    if (queue !== releaseQueue || !selected()) return;
+    if (error.current) updateSources(error.current);
+    if (error.access) applyReadError(id, error, true);
+    if (current === session) {
+      const reason = error.uncertain ? 'Не удалось подтвердить отметку. Обнови обзор, чтобы сверить её с Drive.' : errorMessage(error);
+      message.textContent = reason + (queue.jobs.size > 1 ? ' Остальные отметки не отправлены.' : '');
+    }
+  } finally {
+    if (queue === releaseQueue) {
+      releaseQueue = null;
+      dashboard.pending([]);
+      controls();
+    }
+  }
 }
+$('radar-refresh').onclick = () => {
+  const notes = device.notes?.filter(note => note.section === 'projects' && note.name === RADAR);
+  if (notes?.length !== 1 || releaseQueue) return;
+  run(async () => {
+    const current = session, id = notes[0].id;
+    $('radar-status').textContent = 'Читаю подборку из Drive…';
+    try {
+      const result = await markdownSnapshot(id, sessionRequest(current), RADAR);
+      if (current === session && !networkChanged && navigator.onLine && Date.now() < current.until) {
+        updateSources(result);
+        $('radar-status').textContent = 'Подборка обновлена.';
+      }
+    } catch (error) {
+      if (current === session) applyReadError(id, error, true);
+    }
+  }, 'reader');
+};
 $('radar-pick').onclick = () => chooseFile(RADAR, 'projects');
 $('reader-pick').onclick = () => chooseFile(undefined, 'reader');
 $('reader-select').onchange = () => {
@@ -1671,7 +1721,7 @@ $('reader-pin-note').onclick = () => {
 function openContextReader(source, origin, fromSearch = false) {
   if (!source || $('reader-select').disabled) return;
   const page = document.body.dataset.view;
-  const returns = {ideas:'К идеям', projects:'К проектам', week:'К планам'};
+  const returns = {ideas:'К идеям', projects:'К проектам', radar:'К радару', week:'К планам'};
   readerBackHash = fromSearch ? '#search' : Object.hasOwn(returns, page) ? '#' + page : '#today';
   $('reader-back').textContent = fromSearch ? 'К результату поиска' : returns[page] ?? 'К дню';
   readerReturn.remember(origin, $(fromSearch ? 'search-query' : 'today-title'));
@@ -2063,7 +2113,7 @@ $('save').onclick = () => run(async () => {
   finishDraft(already ? 'Запись уже была в Drive. Повтор подтверждён без дубля.' : 'Записано в ' + name + ' и подтверждено повторным чтением.', verified);
 });
 window.addEventListener('beforeunload', event => {
-  if ((device.draft || device.taskDraft) && (!personal || storageFault)) { event.preventDefault(); event.returnValue = true; }
+  if (releaseQueue || ((device.draft || device.taskDraft) && (!personal || storageFault))) { event.preventDefault(); event.returnValue = true; }
 });
 function syncSelection(previous) {
   const previousSources = [preferredFile(previous, NOW), preferredFile(previous, TASKS)];
@@ -2198,6 +2248,7 @@ window.addEventListener('pagehide', event => {
 window.addEventListener('offline', () => {
   schedule.reset('Нет сети. Подключи календарь после восстановления связи.');
   networkChanged = true;
+  releaseQueue = null;
   for (const id of dayIds().filter(Boolean)) dayFileFailed(id, new TypeError(), 'Нет сети. После подключения обнови обзор.');
   clearPlans('Нет сети. После подключения обнови план или обзор.', true);
   readerAttempt = null;
@@ -2214,7 +2265,7 @@ window.addEventListener('online', () => {
 
 restore();
 if (location.hash === '#connection') showFirstSettings(true);
-else if (['#plans', '#week', '#ideas', '#projects', '#search', '#library', '#notes', '#note-reader'].includes(location.hash)) browseAll = true;
+else if (['#plans', '#week', '#ideas', '#projects', '#radar', '#search', '#library', '#notes', '#note-reader'].includes(location.hash)) browseAll = true;
 listPlans();
 if (personal) prepareReload();
 const epoch = device.connectionEpoch;

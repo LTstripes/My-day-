@@ -382,6 +382,12 @@ export function insertTask(markdown, draft) {
   return content;
 }
 
+export function plainSummary(text) {
+  return text.replace(/\[\[([^\]\n|]+)(?:\|([^\]\n]+))?\]\]/g, (_, path, alias) => alias || path.split('/').pop())
+    .replace(/\[([^\]\n]+)\]\(https?:\/\/[^)\s]+\)/g, '$1')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1');
+}
+
 export function nowContext(markdown) {
   const result = [];
   for (const {text, literal} of contentLines(markdown)) {

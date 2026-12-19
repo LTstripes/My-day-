@@ -80,7 +80,7 @@ nav .i { width:18px; height:18px }
 #agenda li,[data-cards] li { padding:5px 0 }
 #week a { font-weight:550; text-decoration:none; margin-top:auto }
 #today #review { background:var(--lilac); border-color:transparent; margin-bottom:20px }
-#review h3,#today #review .i,#review button { color:var(--purple) }
+#review summary,#today #review .i,#review button { color:var(--purple) }
 [data-cards] { overflow-wrap:anywhere }
 [data-cards] > div { margin-top:12px; padding-top:8px; border-top:1px solid var(--line) }
 [data-cards] ul { max-height:18rem; overflow:auto }
@@ -92,8 +92,8 @@ nav .i { width:18px; height:18px }
 #today .day-focus { padding:12px 4px }
 #today .day-focus h3 { font-size:16px }
 footer { display:flex; justify-content:space-between }
-@media(max-width:980px) { nav .i { display:none } }
-@media(max-width:810px) {
+@media(max-width:1100px) { nav .i { display:none } }
+@media(max-width:880px) {
   html { scroll-padding-bottom:88px }
   main { padding-bottom:98px }
   #page-menu { height:62px }
@@ -125,6 +125,8 @@ footer { display:flex; justify-content:space-between }
 /* The same elements keep their selection, scroll position and draft across views. */
 body:not([data-view=full]) .connection-bar { margin-bottom:14px }
 body:not([data-view=full],[data-view=today]) .hero,
+body:not([data-view=full],[data-view=radar]) #radar-page,
+body[data-view=radar] #today,
 body:not([data-view=full],[data-view=library]) #library,
 body:not([data-view=full],[data-view=notes]) :is(#notes,#handoff-queue),
 body:not([data-view=full],[data-view=connection],.first-visit.show-setup) #connection,
@@ -154,7 +156,7 @@ body[data-view=ideas] #ideas li::marker { color:var(--green) }
   padding:13px 18px; font-weight:600; text-decoration:none }
 .collection-links span { color:var(--dim); font-weight:400 }
 #today-tasks .day-body small { display:block; padding:8px 0 0 }
-#review .source-head button { font-weight:400; font-size:14px }
+#review [data-section] { font-weight:400; font-size:14px }
 #page-menu .tools [aria-current],#page-menu .tools a:last-child[aria-current] { color:var(--on); background:var(--accent) }
 #library h2 { margin:0 }
 #layout { margin:0 0 8px }
@@ -215,18 +217,32 @@ body[data-view=week] .today-list-hint { display:none }
 #radar .plan-release { background:var(--green); color:var(--on) }
 #radar-pick { margin-top:12px; font-size:14px }
 #radar { margin-top:14px; scroll-margin:18px }
-#radar summary { font-size:18px; font-weight:600; color:var(--green) }
-#radar summary span { display:inline-block; margin-left:10px; color:var(--dim); font-size:14px; font-weight:400 }
+#review summary { cursor:pointer; font-size:16px; font-weight:600 }
+#review [data-cards] p { white-space:pre-line; line-height:1.65; color:var(--ink) }
+#projects [data-cards] > div { position:relative }
+#projects [data-cards] strong { color:var(--green); font-size:14px }
+#projects .card-link::after { content:""; position:absolute; inset:0; border-radius:14px }
+#projects .card-link:hover::after,#projects .card-link:focus-visible::after { box-shadow:inset 0 0 0 2px var(--green) }
+#projects .detach { position:relative; z-index:1 }
+#radar-sources:not(:empty) { margin-top:22px }
+#radar-sources button { font-size:14px; color:var(--green); background:transparent; padding:4px }
+#radar-sources .detach { color:var(--dim) }
+#radar [aria-busy=true]::after { content:"Сохраняю…"; font-size:13px; color:var(--green) }
+#radar [data-planning]::after { content:"Сверяю со списком дел…"; font-size:13px; color:var(--green) }
+#drive-until { order:1 }
+#drive-until:empty { display:none }
+@media(max-width:400px) { #page-menu nav a { font-size:clamp(10px,3vw,12px); padding-inline:1px } }
+#review summary span { display:inline-block; margin-left:10px; color:var(--dim); font-size:14px; font-weight:400 }
 .releases { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr)); gap:18px }
 .releases h4 { margin:16px 0 8px; font-size:16px }
-.releases article { background:var(--mint); border-radius:14px; padding:14px 17px; margin-top:10px; overflow-wrap:anywhere }
+.releases article { display:flow-root; background:var(--mint); border-radius:14px; padding:14px 17px; margin-top:10px; overflow-wrap:anywhere }
 .releases > .upcoming article { background:var(--lilac) }
 .releases small { color:var(--dim); display:block; margin-bottom:4px }
 .releases a { text-decoration:none; font-size:17px; font-weight:600; color:var(--ink) }
 .releases a:hover { text-decoration:underline }
 .releases p { font-size:14px; margin:6px 0 0 }
 
-.releases article > div { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px }
+.releases article > div { clear:both; display:flex; flex-wrap:wrap; gap:6px; margin-top:12px }
 #radar button { font-size:13px; font-weight:500; color:var(--green); background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:6px 10px; min-height:34px }
 #radar-filters:not(:empty) { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px }
 #radar button[aria-pressed="true"], #radar button:hover { background:var(--green); color:var(--on) }
@@ -235,3 +251,23 @@ body[data-view=week] .today-list-hint { display:none }
 #radar-hidden summary { font-size:15px; font-weight:500; color:var(--dim) }
 #radar-hidden ul { padding:0; margin-bottom:0 }
 #radar-hidden li { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
+
+/* Small category illustrations stay local, including when reading private notes. */
+.releases article::before {
+  content:""; float:right; width:62px; height:76px; margin:0 0 8px 14px; border-radius:7px;
+  background:linear-gradient(144deg,transparent 56%,#1c4c4e 57% 70%,#103439 71%),
+    linear-gradient(35deg,#357676 45%,transparent 46%),
+    radial-gradient(circle at 64% 30%,#fff0bd 14%,transparent 15%),linear-gradient(#ed977d,#f6deab);
+}
+.releases article:nth-child(odd)::before { filter:hue-rotate(32deg) }
+.releases article[data-category="Винил"]::before {
+  height:62px; border-radius:50%;
+  background:radial-gradient(circle,#fff 3%,#e79859 4% 26%,transparent 27%),
+    conic-gradient(#fff0,#eee4,#fff0 26% 54%,#eee4,#fff0 80%),
+    repeating-radial-gradient(circle,#131c27 0 2px,#343548 2px 3px);
+}
+.releases article[data-category="Книги"]::before {
+  width:52px; height:70px; border-radius:3px 7px 7px 3px; box-shadow:inset 6px -3px #19393655,inset 0 -5px #faf0cd;
+  background:radial-gradient(circle at 55% 47%,#f8e3a1 19%,transparent 20%),
+    linear-gradient(34deg,#163d46 35%,transparent 36%),linear-gradient(-36deg,#548d84 47%,#c47457 48%);
+}

@@ -177,6 +177,7 @@ test('dashboard binds by id, reloads selected files and keeps future plans separ
   await go('ideas');
   await pick('[data-section=ideas]', 'ideas', 'To Do then.md', '- Маршрут\n- [x] Закрыто');
   await go('today');
+  await page.locator('#review > summary').click();
   await pick('[data-section=review]', 'review', 'Архив.md', 'Исходное\n## Разбор 19.12\nИтог дня');
   await go('projects');
   await pick('[data-section=projects]', 'one', 'Поездка.md', 'Первый');
@@ -188,6 +189,7 @@ test('dashboard binds by id, reloads selected files and keeps future plans separ
   assert.doesNotMatch(await page.locator('#ideas').innerText(), /Закрыто/);
   assert.match(await page.locator('#ideas').innerText(), /Маршрут/);
   await go('today');
+  await page.locator('#review > summary').click();
   assert.match(await page.locator('#review').innerText(), /Итог дня/);
   assert.doesNotMatch(await page.locator('#review').innerText(), /Исходное/);
   state.files.get('review').text = '## Разбор 2026-12-20\nНовый итог';

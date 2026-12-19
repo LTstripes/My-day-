@@ -55,9 +55,28 @@ export function parseRadar(content) {
   return {issue, visible, hidden, rows};
 }
 
-export async function markRelease({id, version, row}, mark, request) {
+export function releaseCard(row, showMark = false) {
+  const item = document.createElement('article');
+  item.dataset.category = row.category;
+  if (row.mark === WISH) item.dataset.wish = '';
+  const info = document.createElement('small');
+  const status = showMark && row.mark ? (row.mark === WISH ? '♥ В хотелках' : markLabel(row, row.mark)) : '';
+  info.textContent = [row.date, row.type, status].filter(Boolean).join(' · ');
+  const link = document.createElement('a');
+  link.textContent = row.title + ' ↗';
+  link.href = row.link;
+  link.rel = 'noopener noreferrer';
+  link.target = '_blank';
+  const description = document.createElement('p');
+  description.textContent = row.reason;
+  item.append(info, link, description);
+  return item;
+}
+
+export async function markRelease(current, row, mark, request) {
+  const {id} = current.meta;
   const read = () => markdownSnapshot(id, request, RADAR);
-  const current = await read();
+  // conditionalWrite checks the displayed version against Drive before sending any bytes.
   const stale = 'Радар изменился. Сверь свежую подборку и выбери релиз ещё раз.';
   if (new TextEncoder().encode(current.content).byteLength !== Number(current.meta.size)) {
     throw new Error('Не удалось проверить размер заметки. Обнови обзор.');
@@ -66,7 +85,7 @@ export async function markRelease({id, version, row}, mark, request) {
   const original = [...data.visible, ...data.hidden].find(item => item.lineIndex === row.lineIndex);
   const allowed = marks.has(row.mark) ? mark === '' :
     marks.has(mark) || (row.mark === WISH ? mark === '' : mark === WISH);
-  if (!data.issue || current.meta.version !== version || !original || original.title !== row.title ||
+  if (!data.issue || current.meta.name !== RADAR || !current.meta.version || !original || original.title !== row.title ||
       original.link !== row.link || original.mark !== row.mark || !allowed) {
     throw selectionError(current, stale);
   }
