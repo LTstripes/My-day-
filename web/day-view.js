@@ -2,7 +2,7 @@ import {NOW, TASKS} from './core.js?v=0.14.0';
 import {preferredFile} from './device.js?v=0.15.0';
 import {nowContext, datedTasks, todayTasks} from './today.js?v=0.34.0';
 import {quickDates} from './task-entry.js?v=0.34.0';
-import {initCalendar, eventRows} from './calendar.js?v=0.35.1';
+import {initCalendar, eventRows} from './calendar.js?v=0.38.1';
 
 const panels = new Map([
   [NOW, {element: document.getElementById('today-context')}],
@@ -219,10 +219,11 @@ function renderOverdue(sameList) {
 
 const week = document.querySelector('#week .week');
 const agenda = document.getElementById('agenda');
-let weekOffset = 0, selectedDay = 0, weekDate, selectedDate, calendar, events = [];
+let weekOffset = 0, selectedDay = 0, weekDate, selectedDate, calendar, events = [], weekLoaded = false;
 export function initSchedule(clientId, add) {
   document.getElementById('agenda-add').onclick = () => add(selectedDate);
-  calendar = initCalendar(clientId, data => {
+  calendar = initCalendar(clientId, (data, loaded = false) => {
+    weekLoaded = loaded;
     events = data;
     if (localDate) showWeek();
   });
@@ -247,6 +248,7 @@ function showWeek() {
   const start = calendarDate(first);
   if (week.dataset.start !== start || weekDate !== localDate) {
     events = [];
+    weekLoaded = false;
     week.dataset.start = start;
     calendar.setWeek(start);
   }
@@ -312,7 +314,8 @@ function showWeek() {
       }
     } else if (!appointments.length) {
       const message = document.createElement('p');
-      message.textContent = taskSource() ? 'На эту дату дел нет.' : 'Для списка дел открой To Do now.md.';
+      message.textContent = taskSource() ? (weekLoaded ? 'На эту дату дел и событий нет.' :
+        'Дел на эту дату нет. События календаря не загружены.') : 'Для списка дел открой To Do now.md.';
       agenda.append(message);
     }
   }

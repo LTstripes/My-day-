@@ -103,6 +103,47 @@ test('edit overdue task, schedule plain bullet and refuse to overwrite an extern
   assert.equal(await page.locator('#edit-text').inputValue(),'Другая поездка');
 });
 
+test('personal opt-in reconnects calendar in a new tab and respects a partial grant and disconnect', async t => {
+  const {ctx,page} = await setup(t);
+  const drive = 'https://www.googleapis.com/auth/drive.file';
+  const calendar = 'https://www.googleapis.com/auth/calendar.events.owned.readonly';
+  const calls = [];
+  await ctx.route('https://www.googleapis.com/calendar/v3/**', route => {
+    const req = route.request();
+    const headers = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET, OPTIONS'};
+    if (req.method() === 'OPTIONS') return route.fulfill({status:204,headers});
+    calls.push(req.method());
+    return route.fulfill({headers,json:{items:[{summary:'День рождения',start:{date:'2026-12-19'},end:{date:'2026-12-20'}}]}});
+  });
+  assert.equal(await page.evaluate(() => gis.requested),drive);
+  await page.locator('#calendar-auto').check();
+  assert.equal((await saved(page)).calendarOnLogin,true);
+  const login = async allowed => {
+    const next = await ctx.newPage();
+    next.setDefaultTimeout(6000);
+    await next.goto(page.url());
+    await next.locator('#connect:enabled').waitFor();
+    if (allowed) await next.evaluate(value => gis.allowed = value,allowed);
+    await next.locator('#connect').click();
+    await next.locator('#today-tasks').getByText('Книга').waitFor();
+    return next;
+  };
+  const partial = await login(drive);
+  await partial.locator('#calendar-status').filter({hasText:'отдельно'}).waitFor();
+  await partial.locator('#agenda').getByText(/не загружены/).waitFor();
+  assert.deepEqual(calls,[]);
+  await partial.close();
+  const next = await login();
+  assert.equal(await next.evaluate(() => gis.requested),drive + ' ' + calendar);
+  await next.locator('#agenda').getByText('День рождения').waitFor();
+  assert.equal(await next.evaluate(() => JSON.stringify([localStorage,sessionStorage]).includes('synthetic-browser-token')),false);
+  await next.locator('#calendar-off').click();
+  assert.equal((await saved(next)).calendarOnLogin,false);
+  const last = await login();
+  assert.equal(await last.evaluate(() => gis.requested),drive);
+  assert.deepEqual(calls,['GET']);
+});
+
 test('calendar is optional, reads only the visible week and clears events on logout', async t => {
   const {ctx,page,go} = await setup(t);
   const calls = [];
