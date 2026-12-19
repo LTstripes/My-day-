@@ -29,7 +29,7 @@ export function initCalendar(clientId, render) {
   const connect = document.getElementById('calendar-connect');
   const off = document.getElementById('calendar-off');
   const state = document.getElementById('calendar-status');
-  let token, expiry, attempt, pending, week = '', enabled = false;
+  let token, until, expiry, attempt, pending, week = '', enabled = false;
 
   function controls(available) {
     enabled = available;
@@ -41,7 +41,7 @@ export function initCalendar(clientId, render) {
 
   function reset(message = 'Только чтение · на время сеанса') {
     clearTimeout(expiry);
-    token = attempt = null;
+    token = until = attempt = null;
     pending?.abort();
     pending = null;
     state.textContent = message;
@@ -94,6 +94,14 @@ export function initCalendar(clientId, render) {
     }
   }
 
+  function resume(grant) {
+    if (!grant?.token || !Number.isFinite(grant.until) || grant.until <= Date.now()) return;
+    token = grant.token;
+    until = grant.until;
+    expiry = setTimeout(() => reset('Подключи календарь снова.'), until - Date.now());
+    refresh();
+  }
+
   connect.onclick = () => {
     if (!enabled || attempt || pending) return;
     if (token) return refresh();
@@ -112,9 +120,7 @@ export function initCalendar(clientId, render) {
           if (response.error || !response.access_token || !oauth.hasGrantedAllScopes(response, scope) ||
               !Number.isFinite(seconds) || seconds <= 30) return failed();
           attempt = null;
-          token = response.access_token;
-          expiry = setTimeout(() => reset('Подключи календарь снова.'), (seconds - 30) * 1000);
-          refresh();
+          resume({token:response.access_token, until:Date.now() + (seconds - 30) * 1000});
         }
       });
       auth.requestAccessToken({prompt:'select_account'});
@@ -122,7 +128,8 @@ export function initCalendar(clientId, render) {
   };
   off.onclick = () => reset();
   return {
-    controls, reset, refresh,
+    controls, reset, refresh, resume,
+    forReload: () => token && until > Date.now() ? {token, until} : null,
     setWeek(iso) {
       if (week === iso) return;
       week = iso;

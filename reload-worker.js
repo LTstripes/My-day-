@@ -16,6 +16,8 @@ function keep(map, id, record) {
   setTimeout(() => { if (map.get(id)?.expiry === expiry) map.delete(id); }, lifetime);
 }
 
+// The handoff remains compatible with open tabs running the Drive-only version.
+self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', event => {
   if (event.request.mode !== 'navigate' || event.request.destination !== 'document' ||
@@ -35,12 +37,15 @@ self.addEventListener('message', event => {
     if (!reload || reload.expiry <= performance.now() || typeof message.token !== 'string' ||
         !Number.isFinite(message.until) || message.until <= Date.now()) return;
     reloads.delete(source.id);
-    keep(grants, reload.to, {ticket: message.ticket, epoch: message.epoch, token: message.token, until: message.until});
+    const {ticket, epoch, token, until, calendar} = message;
+    const optional = typeof calendar?.token === 'string' && Number.isFinite(calendar.until) &&
+      calendar.until > Date.now() ? {token: calendar.token, until: calendar.until} : null;
+    keep(grants, reload.to, {ticket, epoch, token, until, calendar: optional});
   } else if (message.type === 'resume' && event.ports[0]) {
     const grant = grants.get(source.id);
     grants.delete(source.id);
     const valid = grant && grant.expiry > performance.now() && grant.until > Date.now() &&
       grant.ticket === message.ticket && grant.epoch === message.epoch;
-    event.ports[0].postMessage(valid ? {token: grant.token, until: grant.until} : null);
+    event.ports[0].postMessage(valid ? {token: grant.token, until: grant.until, calendar: grant.calendar} : null);
   }
 });

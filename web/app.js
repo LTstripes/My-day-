@@ -8,12 +8,12 @@ import {saveAttention, saveView} from './save-view.js?v=0.18.0';
 import {attentionDate, initAttention} from './attention.js?v=0.31.0';
 import {addTask, completeTask, reopenTask, updateTask} from './complete-task.js?v=0.34.0';
 import {firstPlanAction, insertTask, noteList} from './today.js?v=0.34.0';
-import {initSchedule, clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.35.0';
+import {initSchedule, clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.35.1';
 import {initTaskEntry, initThoughtTransfer} from './task-entry.js?v=0.34.0';
 import {initNoteSearch} from './search-view.js?v=0.26.0';
 import {buildHandoffHistory} from './handoff.js?v=0.30.0';
 import {initReceipts, markRecord} from './receipts.js?v=0.30.0';
-import {leaveForReload, prepareReload, resumeReload} from './reload.js?v=0.6.1';
+import {leaveForReload, prepareReload, resumeReload} from './reload.js?v=0.35.1';
 
 const CLIENT = '327713401108-rdi4uv2duskfvn8d368i2ui56uhqsulo.apps.googleusercontent.com';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
@@ -2023,7 +2023,7 @@ window.addEventListener('pageshow', event => {
 window.addEventListener('pagehide', event => {
   if (event.persisted || !session || !personal || storageFault) return;
   try {
-    if (localStorage.getItem(DEVICE_KEY) === stored) leaveForReload(session, device.connectionEpoch);
+    if (localStorage.getItem(DEVICE_KEY) === stored) leaveForReload(session, device.connectionEpoch, schedule.forReload());
   } catch { /* Browser storage may have been disabled since connection. */ }
 });
 window.addEventListener('offline', () => {
@@ -2059,6 +2059,7 @@ if (attempt) {
       if (grant?.token && grant.until > Date.now() && personal && !storageFault &&
           device.connectionEpoch === epoch && localStorage.getItem(DEVICE_KEY) === stored) {
         startSession(grant.token, grant.until);
+        if (navigator.onLine) schedule.resume(grant.calendar);
         return;
       }
     } catch { /* Fall back to an explicit connection. */ }

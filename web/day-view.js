@@ -2,7 +2,7 @@ import {NOW, TASKS} from './core.js?v=0.14.0';
 import {preferredFile} from './device.js?v=0.15.0';
 import {nowContext, datedTasks, todayTasks} from './today.js?v=0.34.0';
 import {quickDates} from './task-entry.js?v=0.34.0';
-import {initCalendar, eventRows} from './calendar.js?v=0.34.0';
+import {initCalendar, eventRows} from './calendar.js?v=0.35.1';
 
 const panels = new Map([
   [NOW, {element: document.getElementById('today-context')}],
