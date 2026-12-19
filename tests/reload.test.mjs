@@ -104,3 +104,36 @@ test('sign-out in a second tab ends access and preserves an unsaved draft after 
   assert.equal(await first.locator('#refresh').isDisabled(), true);
   assert.equal(state.patches, 0);
 });
+
+test('personal reload reads new events using the separate grant only until calendar disconnect', async t => {
+  const {open,ctx} = await fixture(browser,t,{},true);
+  const page = await open();
+  await firstFile(page,true);
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  const requests = [];
+  await ctx.route('https://www.googleapis.com/calendar/v3/**', route => {
+    const headers = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET, OPTIONS'};
+    if (route.request().method() === 'OPTIONS') return route.fulfill({status:204,headers});
+    requests.push(route.request().headers().authorization);
+    const date = new URL(route.request().url()).searchParams;
+    return route.fulfill({headers,json:{items:[{summary:'Событие ' + requests.length,
+      start:{dateTime:date.get('timeMin')}, end:{dateTime:date.get('timeMax')}}]}});
+  });
+  await page.evaluate(() => {
+    google.accounts.oauth2.initTokenClient = config => ({requestAccessToken() {
+      config.callback({access_token:'test-calendar-only', scope:config.scope, expires_in:3600});
+    }});
+  });
+  await page.locator('#calendar-connect').click();
+  await page.getByText('Событие 1').waitFor();
+  await page.reload();
+  await page.getByText('Событие 2').waitFor();
+  assert.deepEqual(requests,['Bearer test-calendar-only','Bearer test-calendar-only']);
+  assert.deepEqual(await page.evaluate(() => gis.prompts),[]);
+  assert(!await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]).includes('test-calendar-only')));
+  await page.locator('#calendar-off').click();
+  await page.reload();
+  await notice(page,'актуальное содержимое');
+  assert.equal(await page.locator('.appointment').count(),0);
+  assert.equal(requests.length,2);
+});

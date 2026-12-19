@@ -12,13 +12,13 @@ export function prepareReload() {
   } catch { /* Connection by button also works without service workers. */ }
 }
 
-export function leaveForReload(session, epoch) {
+export function leaveForReload(session, epoch, calendar) {
   try {
     const worker = controller();
     if (!worker || !epoch || !session || session.until <= Date.now()) return;
     const ticket = crypto.randomUUID();
     sessionStorage.setItem(ticketKey, ticket);
-    worker.postMessage({type: 'leave', ticket, epoch, token: session.token, until: session.until});
+    worker.postMessage({type: 'leave', ticket, epoch, token: session.token, until: session.until, calendar});
   } catch { /* The next document reconnects by button. */ }
 }
 
