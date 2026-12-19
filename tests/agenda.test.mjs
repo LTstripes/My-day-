@@ -452,3 +452,35 @@ test('a competing edit cancels the pending marks without overwriting the note', 
   assert.equal(await page.locator('#drive-until').textContent(),'');
   assert.equal(state.patches,0);
 });
+
+test('release covers are optional, restricted to public hosts and preserved on a verified mark', async t => {
+  const {ctx, page, go, pick} = await setup(t);
+  const cover = 'https://upload.wikimedia.org/sample.jpg';
+  const requests = [];
+  await ctx.route('https://upload.wikimedia.org/**', route => {
+    const req = route.request();
+    requests.push([req.url(), req.headers().referer, req.headers().authorization]);
+    if (req.url() !== cover) return route.abort();
+    return route.fulfill({contentType:'image/svg+xml', body:'<svg xmlns="http://www.w3.org/2000/svg" width="30" height="45"/>'});
+  });
+  const source = sample.replace('По книге', 'По книге <!-- cover: ' + cover + ' -->')
+    .replace('Знакомый автор', 'Знакомый автор <!-- cover: https://upload.wikimedia.org/missing.jpg -->')
+    + '\r\n- [Лес](https://example.org/new) · 02.2027 · Кино · Описание <!-- cover: https://upload.wikimedia.org.example.org/image.jpg -->';
+  await go('radar');
+  const file = await pick('#radar-pick','fixture-radar','Releases_Radar.md',source);
+  const image = page.locator('#radar .cover img').first();
+  await image.waitFor();
+  await page.locator('#radar .upcoming .cover').waitFor({state:'detached'});
+  assert.equal(await page.locator('#radar .cover').count(),1);
+  assert.equal(await image.evaluate(img => img.naturalHeight),45);
+  assert.deepEqual(requests.map(([url]) => url).sort(),['https://upload.wikimedia.org/missing.jpg',cover]);
+  assert.ok(requests.every(([,ref,auth]) => !ref && !auth));
+  await image.click();
+  assert.equal(await page.locator('#radar .cover[open]').count(),1);
+  await page.getByRole('button',{name:'Хочу · Маяк'}).click();
+  await page.locator('#radar-status').filter({hasText:'Добавлено'}).waitFor();
+  assert.equal(file.text,source.replace('- [Маяк]', '- [♥] [Маяк]'));
+  await page.locator('#radar-sources button').first().click();
+  await page.locator('#reader-content .cover img').first().waitFor();
+  assert.doesNotMatch(await page.locator('#reader-content').innerText(), /cover:|wikimedia/);
+});

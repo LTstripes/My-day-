@@ -252,7 +252,16 @@ body[data-view=week] .today-list-hint { display:none }
 #radar-hidden ul { padding:0; margin-bottom:0 }
 #radar-hidden li { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
 
-/* Small category illustrations stay local, including when reading private notes. */
+/* Keep the local illustration when artwork is absent or unavailable. */
+.releases article:has(.cover)::before { content:none }
+.releases .cover { float:right; width:min(31%,108px); margin:2px 0 12px 16px; padding:0; border:0 }
+.releases .cover.wide { width:min(42%,180px) }
+.releases .cover summary { list-style:none; cursor:zoom-in }
+.releases .cover summary::-webkit-details-marker { display:none }
+.releases .cover img { display:block; width:100%; height:auto; border-radius:8px; box-shadow:0 3px 10px #071d2330 }
+.releases .cover[open] { float:none; width:fit-content; max-width:100%; margin:0 auto 14px }
+.releases .cover[open] summary { cursor:zoom-out }
+.releases .cover[open] img { width:auto; max-width:100%; max-height:65vh; object-fit:contain }
 .releases article::before {
   content:""; float:right; width:62px; height:76px; margin:0 0 8px 14px; border-radius:7px;
   background:linear-gradient(144deg,transparent 56%,#1c4c4e 57% 70%,#103439 71%),

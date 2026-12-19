@@ -24,8 +24,34 @@ export function markLabel(row, mark) {
   return marks.get(mark);
 }
 
+// Never load arbitrary URLs from a private note. Use only public image hosts.
+const coverHosts = new Set([
+  'upload.wikimedia.org',
+  'image.tmdb.org',
+  'i.ytimg.com',
+  'cdn.azbooka.ru',
+  'cdn.ast.ru',
+  'covers.openlibrary.org',
+  'assets.aboutamazon.com',
+  'dnm.nflximg.net',
+  'store.thedoors.com',
+  'store.rhino.com',
+  'i.discogs.com',
+  'media.cdn.adultswim.com',
+  'm.media-amazon.com'
+]);
+
+function coverUrl(line) {
+  const value = /<!-- cover: (https:\/\/[^\s<>"']{1,1024}) -->\s*$/.exec(line)?.[1];
+  if (!value || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  if (!coverHosts.has(url.hostname) || url.port || url.username || url.password || url.hash) return null;
+  return url.href;
+}
+
 // Keep the original Markdown row, including its link and season, as the history.
 export function parseRadar(content) {
+  const lines = content.split(/\r\n?|\n/);
   const rows = [];
   let group, issue = '';
   for (const {text, literal, lineIndex} of contentLines(content)) {
@@ -40,7 +66,8 @@ export function parseRadar(content) {
     if (!match) continue;
     const [, mark = '', title, link, date, type, reason] = match;
     if (!URL.canParse(link)) continue;
-    rows.push({group, title, link, date, type, category:category(type), reason, mark:mark.toLowerCase(), lineIndex});
+    rows.push({group, title, link, date, type, category:category(type), reason:reason.trimEnd(),
+      cover:coverUrl(lines[lineIndex]), mark:mark.toLowerCase(), lineIndex});
   }
   // A changed date or a new source must not revive the same title and season.
   const key = row => row.category + ':' + row.title.normalize('NFC').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();
@@ -59,6 +86,24 @@ export function releaseCard(row, showMark = false) {
   const item = document.createElement('article');
   item.dataset.category = row.category;
   if (row.mark === WISH) item.dataset.wish = '';
+  if (row.cover) {
+    const zoom = document.createElement('details');
+    zoom.className = 'cover';
+    const toggle = document.createElement('summary');
+    const image = document.createElement('img');
+    image.alt = 'Обложка · ' + row.title;
+    image.referrerPolicy = 'no-referrer';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.onerror = () => zoom.remove();
+    image.onload = () => {
+      if (image.naturalWidth > image.naturalHeight) zoom.classList.add('wide');
+    };
+    image.src = row.cover;
+    toggle.append(image);
+    zoom.append(toggle);
+    item.append(zoom);
+  }
   const info = document.createElement('small');
   const status = showMark && row.mark ? (row.mark === WISH ? '♥ В хотелках' : markLabel(row, row.mark)) : '';
   info.textContent = [row.date, row.type, status].filter(Boolean).join(' · ');

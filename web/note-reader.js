@@ -1,4 +1,4 @@
-import {parseRadar, RADAR, releaseCard} from './radar.js?v=0.39.0';
+import {parseRadar, RADAR, releaseCard} from './radar.js?v=0.40.0';
 import {noteView} from './note-views.js?v=0.16.0';
 import {mountChart} from './note-chart.js?v=0.16.0';
 import {initNoteFind} from './note-find.js?v=0.26.0';
