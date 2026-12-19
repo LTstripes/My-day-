@@ -1,5 +1,5 @@
 import {contentLines, firstPlanAction, noteList} from './today.js?v=0.34.0';
-import {marks, parseRadar, RADAR} from './radar.js?v=0.36.0';
+import {markLabel, marks, parseRadar, RADAR} from './radar.js?v=0.37.0';
 
 const $ = id => document.getElementById(id);
 
@@ -102,6 +102,7 @@ export function initDashboard({pick, open, detach, planIdea, onRelease}) {
     return node;
   }
 
+  let radarFilter = 'Все';
   function renderRadar(selected) {
     const radar = $('radar');
     const files = selected.filter(note => note.name === RADAR);
@@ -109,6 +110,8 @@ export function initDashboard({pick, open, detach, planIdea, onRelease}) {
     const data = files.length === 1 ? cards.get(files[0].id)?.radar : null;
     const list = radar.querySelector('.releases');
     const history = $('radar-hidden');
+    const filters = $('radar-filters');
+    filters.replaceChildren();
     list.replaceChildren();
     history.querySelector('ul').replaceChildren();
     $('radar-status').textContent = '';
@@ -119,6 +122,7 @@ export function initDashboard({pick, open, detach, planIdea, onRelease}) {
       history.querySelector('summary').textContent = '';
     }
     if (radar.hidden) {
+      radarFilter = 'Все';
       radar.open = false;
       radar.querySelector('summary span').textContent = '';
       return;
@@ -131,7 +135,7 @@ export function initDashboard({pick, open, detach, planIdea, onRelease}) {
     function action(row, mark, label) {
       const button = element('button', label);
       button.type = 'button';
-      button.setAttribute('aria-label', label + ' · ' + row.title);
+      button.setAttribute('aria-label', [label, row.title, row.type].join(' · '));
       button.onclick = () => onRelease({id:files[0].id, version:data.version, row}, mark);
       return button;
     }
@@ -139,9 +143,11 @@ export function initDashboard({pick, open, detach, planIdea, onRelease}) {
       const rows = data.visible.filter(entry => entry.group === group);
       if (!rows.length) continue;
       const column = element('div', '');
+      if (group === 'Скоро') column.className = 'upcoming';
       column.append(element('h4', group));
       for (const row of rows) {
         const item = element('article', '');
+        item.dataset.category = row.category;
         const link = element('a', row.title + ' ↗');
         link.href = row.link;
         link.rel = 'noopener noreferrer';
@@ -149,18 +155,41 @@ export function initDashboard({pick, open, detach, planIdea, onRelease}) {
         item.append(element('small', row.date + ' · ' + row.type), link, element('p', row.reason));
         if (editable) {
           const buttons = element('div','');
-          for (const [mark, label] of marks) buttons.append(action(row, mark, label));
+          for (const mark of marks.keys()) buttons.append(action(row, mark, markLabel(row, mark)));
           item.append(buttons);
         }
         column.append(item);
       }
       list.append(column);
     }
+    const categories = ['Кино и сериалы', 'Книги', 'Винил'].filter(name =>
+      data.visible.some(row => row.category === name));
+    if (!categories.includes(radarFilter)) radarFilter = 'Все';
+    if (categories.length > 1) {
+      function select(name) {
+        radarFilter = name;
+        for (const button of filters.children) button.setAttribute('aria-pressed', String(button.value === name));
+        for (const column of list.children) {
+          for (const item of column.querySelectorAll('article')) {
+            item.hidden = name !== 'Все' && item.dataset.category !== name;
+          }
+          column.hidden = !column.querySelector('article:not([hidden])');
+        }
+      }
+      for (const name of ['Все', ...categories]) {
+        const button = element('button', name);
+        button.type = 'button';
+        button.value = name;
+        button.onclick = () => select(name);
+        filters.append(button);
+      }
+      select(radarFilter);
+    }
     if (history.hidden) return;
     history.querySelector('summary').textContent = 'Скрытые · ' + data.hidden.length;
     for (const row of data.hidden) {
       const item = element('li','');
-      item.append(element('span',row.title + ' · ' + marks.get(row.mark)));
+      item.append(element('span',[row.title, row.category === 'Кино и сериалы' ? '' : row.type, markLabel(row, row.mark)].filter(Boolean).join(' · ')));
       if (editable) item.append(action(row, '', 'Вернуть'));
       history.querySelector('ul').append(item);
     }

@@ -157,6 +157,34 @@ const sample = ['\uFEFF---','myday_view: list','---','# Радар релизо�
   '## Скоро','- [Зима · 1 сезон](https://example.org/show) · 15.01.2027 · Сериал · Знакомый автор',
   '', 'Моя запись.'].join('\r\n');
 
+test('books and vinyl can be filtered and marked independently of a film with the same title', async t => {
+  const {page, go, pick} = await setup(t);
+  await go('projects');
+  const issue = sample + '\r\n## Скоро\r\n' + [
+    '- [Маяк](https://example.org/book) · 01.2027 · Книга · Перевод',
+    '- [Маяк](https://example.org/lp) · 15.01.2027 · Винил · Саундтрек'
+  ].join('\r\n');
+  const file = await pick('#radar-pick','fixture-radar','Releases_Radar.md',issue);
+  await page.getByText('Открыть подборку →').click();
+  const radar = page.locator('#radar');
+  const action = name => radar.getByRole('button',{name, exact:true}).click();
+  await action('Книги');
+  assert.equal(await radar.locator('a:visible').getAttribute('href'),'https://example.org/book');
+  await action('Прочитал · Маяк · Книга');
+  await radar.locator('#radar-hidden summary').click();
+  await radar.getByText('Маяк · Книга · Прочитал').waitFor();
+  assert.equal(file.text,issue.replace('- [Маяк](https://example.org/book)', '- [x] [Маяк](https://example.org/book)'));
+  await action('Винил');
+  assert.equal(await radar.locator('a:visible').getAttribute('href'),'https://example.org/lp');
+  await action('Уже есть · Маяк · Винил');
+  await radar.getByText('Маяк · Винил · Уже есть').waitFor();
+  await radar.getByRole('button',{name:'Посмотрел · Маяк'}).waitFor();
+  await action('Вернуть · Маяк · Книга');
+  await action('Книги');
+  await radar.getByRole('button',{name:'Прочитал · Маяк'}).waitFor();
+  assert.equal(file.text,issue.replace('- [Маяк](https://example.org/lp)', '- [x] [Маяк](https://example.org/lp)'));
+});
+
 test('radar marks survive refresh, suppress a reannounced title and allow restoration without changing other bytes', async t => {
   const {page, go, pick, tasks} = await setup(t);
   await go('projects');

@@ -5,6 +5,18 @@ import {conditionalWrite, selectionError} from './conditional-write.js?v=0.16.0'
 export const RADAR = 'Releases_Radar.md';
 export const marks = new Map([['x', 'Посмотрел'], ['-', 'Неинтересно'], ['~', 'Уже знаю']]);
 
+function category(type) {
+  if (/^книг/iu.test(type)) return 'Книги';
+  if (/^винил/iu.test(type)) return 'Винил';
+  return 'Кино и сериалы';
+}
+
+export function markLabel(row, mark) {
+  if (mark === 'x' && row.category === 'Книги') return 'Прочитал';
+  if (mark === 'x' && row.category === 'Винил') return 'Уже есть';
+  return marks.get(mark);
+}
+
 // Keep the original Markdown row, including its link and season, as the history.
 export function parseRadar(content) {
   const rows = [];
@@ -17,14 +29,14 @@ export function parseRadar(content) {
       continue;
     }
     if (!group) continue;
-    const match = /^- (?:\[([xX~-])\] )?\[([^\]]+)\]\((https:\/\/[^\s)]+)\) · (\d\d\.\d\d\.\d{4}) · (.+?) · (.+)$/u.exec(text);
+    const match = /^- (?:\[([xX~-])\] )?\[([^\]]+)\]\((https:\/\/[^\s)]+)\) · ((?:\d\d\.)?\d\d\.\d{4}) · (.+?) · (.+)$/u.exec(text);
     if (!match) continue;
     const [, mark = '', title, link, date, type, reason] = match;
     if (!URL.canParse(link)) continue;
-    rows.push({group, title, link, date, type, reason, mark:mark.toLowerCase(), lineIndex});
+    rows.push({group, title, link, date, type, category:category(type), reason, mark:mark.toLowerCase(), lineIndex});
   }
   // A changed date or a new source must not revive the same title and season.
-  const key = row => row.title.normalize('NFC').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();
+  const key = row => row.category + ':' + row.title.normalize('NFC').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();
   const hidden = rows.filter(row => row.mark);
   const seen = new Set(hidden.map(key));
   const visible = rows.filter(row => {
