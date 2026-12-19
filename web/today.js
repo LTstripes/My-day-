@@ -127,6 +127,8 @@ export function tasksForDate(markdown, isoDate, explicitDateOnly) {
   const day = {items: [], unsupported: false};
   const undated = {items: [], unsupported: false};
   let selected = false;
+  let general = true;
+  const common = [];
   const fallback = explicitDateOnly ? null : undated;
   let scope = fallback;
   for (const {text, literal, lineIndex} of contentLines(markdown)) {
@@ -134,6 +136,7 @@ export function tasksForDate(markdown, isoDate, explicitDateOnly) {
     const heading = headingPattern.exec(text);
     if (heading) {
       sections.length = heading[1].length - 1;
+      general = heading[1] === '#' && /^to do now$/i.test(heading[2]);
       sections.push(dayHeading(heading[2], isoDate, explicitDateOnly));
       scope = sections.includes(false) ? null : sections.includes(true) ? day : fallback;
       if (scope === day) selected = true;
@@ -142,11 +145,15 @@ export function tasksForDate(markdown, isoDate, explicitDateOnly) {
     if (!scope || !text.trim() || /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(text)) continue;
     const entry = listItem(text, false);
     if (entry) {
-      scope.items.push({...entry, lineIndex});
+      const item = {...entry, lineIndex};
+      scope.items.push(item);
+      if (general && scope === undated) common.push(item);
     } else {
       scope.unsupported = true;
     }
   }
+  // Only the initial list is shared. Never pull in arbitrary sections such as the archive.
+  if (selected && common.length) day.items.push(...common.map(item => ({...item, undated: true})));
   return {...(selected ? day : undated), selected};
 }
 

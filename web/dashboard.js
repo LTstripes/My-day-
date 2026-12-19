@@ -1,6 +1,15 @@
-import {contentLines, firstPlanAction, noteList} from './today.js?v=0.31.0';
+import {contentLines, firstPlanAction, noteList} from './today.js?v=0.32.0';
 
 const $ = id => document.getElementById(id);
+
+function reviewDate(content) {
+  let date = '';
+  for (const {literal, text} of contentLines(content)) {
+    const match = !literal && /^##\s+Разбор\s+(\d{4})-(\d{2})-(\d{2})\s*$/i.exec(text);
+    if (match) date = match[3] + '.' + match[2] + '.' + match[1];
+  }
+  return date;
+}
 
 function excerpt(content, section) {
   let text = '';
@@ -21,7 +30,7 @@ function preview(content, section) {
   if (section === 'ideas') {
     const items = noteList(content).flatMap(group => group.items)
       .filter(item => item.kind !== 'done').map(item => item.text);
-    return items.length ? items : ['Нет открытых пунктов списка.'];
+    return items;
   }
   const text = (section === 'projects' && firstPlanAction(content)) || excerpt(content, section);
   return [text.length > 240 ? text.slice(0, 239) + '…' : text || 'Открыть заметку целиком'];
@@ -36,18 +45,41 @@ export function initDashboard({pick, open, detach}) {
   }
   setTheme(matchMedia('(prefers-color-scheme: dark)').matches);
   theme.onclick = () => setTheme(theme.getAttribute('aria-pressed') !== 'true');
-  function highlight() {
-    const hash = location.hash === '#plans' ? '#week' : location.hash || '#today';
-    for (const link of document.querySelectorAll('#page-menu nav a')) {
-      if (link.hash === hash) link.setAttribute('aria-current', 'location');
+  const pages = ['today', 'week', 'ideas', 'projects', 'library', 'notes', 'search', 'connection'];
+  const aliases = new Map([['plans', 'week'], ['note-reader', 'library'], ['handoff-queue', 'notes']]);
+  const layout = $('layout');
+  function showPage() {
+    const key = location.hash.slice(1);
+    const page = aliases.get(key) ?? (pages.includes(key) ? key : 'today');
+    const full = new URLSearchParams(location.search).get('layout') === 'full';
+    document.body.dataset.view = full ? 'full' : page;
+    layout.textContent = full ? 'Разделить по вкладкам' : 'Все разделы на одной странице';
+    for (const link of document.querySelectorAll('#page-menu a:not(.brand)')) {
+      if (link.hash === '#' + (page === 'notes' ? 'library' : page)) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
+    if (!full) window.scrollTo(0, 0);
   }
-  window.addEventListener('hashchange', highlight);
-  highlight();
+  function navigate(hash, replace = false) {
+    if (location.hash !== hash) {
+      if (replace) history.replaceState(null, '', hash);
+      else history.pushState(null, '', hash);
+    }
+    showPage();
+    if (document.body.dataset.view === 'full') $(hash.slice(1))?.scrollIntoView();
+  }
+  layout.onclick = () => {
+    const url = new URL(location.href);
+    if (url.searchParams.get('layout') === 'full') url.searchParams.delete('layout');
+    else url.searchParams.set('layout', 'full');
+    history.replaceState(null, '', url);
+    showPage();
+  };
+  window.addEventListener('hashchange', showPage);
+  showPage();
 
   const hints = {
-    review: 'Выбери заметку с разбором Леры. Здесь появится фрагмент после заголовка «Разбор».',
+    review: 'Подключи «Последний разбор.md» один раз. После следующего разбора обнови обзор.',
     ideas: 'Отложенные идеи из списка To Do then.',
     projects: 'Выбери заметку из папки Project. Можно добавить несколько проектов.'
   };
@@ -74,11 +106,18 @@ export function initDashboard({pick, open, detach}) {
     const selected = sources.filter(note => note.section === section);
     panel.replaceChildren();
     if (!selected.length) panel.append(element('p', hints[section]));
+    if (section === 'review') {
+      const button = document.querySelector('[data-section="review"]');
+      button.textContent = selected.length ? 'Сменить источник' : 'Выбрать разбор';
+    }
     for (const note of selected) {
-      const rows = cards.get(note.id);
+      const cardData = cards.get(note.id);
+      const rows = cardData?.rows;
       const card = document.createElement('div');
+      const date = cardData?.date;
       const duplicate = selected.some(other => other.id !== note.id && other.name === note.name);
-      const title = element('button', note.name.replace(/\.md$/i, '') + (duplicate ? ' · ' + note.id : '') + '  →');
+      const label = date ? 'Разбор за ' + date : note.name.replace(/\.md$/i, '');
+      const title = element('button', label + (duplicate ? ' · ' + note.id : '') + '  →');
       title.dataset.source = note.id;
       title.className = 'card-link';
       title.onclick = () => open(note, () => Array.from(panel.querySelectorAll('.card-link'))
@@ -93,15 +132,20 @@ export function initDashboard({pick, open, detach}) {
         const list = document.createElement('ul');
         for (const row of rows) list.append(element('li', row));
         card.append(list);
-      } else card.append(element('p', rows?.[0] ?? 'Нет свежих данных. Подключи Drive или обнови обзор.'));
+      } else {
+        const empty = rows ? 'Нет открытых пунктов списка.' : 'Нет свежих данных. Подключи Drive или обнови обзор.';
+        card.append(element('p', rows?.[0] ?? empty));
+      }
       panel.append(card);
     }
+    if (section === 'ideas') $('idea-count').textContent = panel.querySelectorAll('li').length || '';
+    if (section === 'projects') $('project-count').textContent = selected.length || '';
     controls(pickDisabled, openDisabled);
   }
 
   Object.keys(hints).forEach(render);
   return {
-    controls,
+    controls, navigate,
     sources(notes) {
       const next = notes.filter(note => note.section);
       for (const note of sources) {
@@ -114,7 +158,8 @@ export function initDashboard({pick, open, detach}) {
     show(meta, content) {
       const note = sources.find(n => n.id === meta.id && n.name === meta.name);
       if (!note) return;
-      cards.set(note.id, preview(content, note.section));
+      const date = note.section === 'review' ? reviewDate(content) : '';
+      cards.set(note.id, {rows: preview(content, note.section), date});
       render(note.section);
     },
     remove(id) {

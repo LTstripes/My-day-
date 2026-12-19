@@ -127,9 +127,10 @@ export async function fixture(browser, t, contextOptions = {}, liveWorker = fals
   });
   ctx.on('page', page => page.on('pageerror', error => state.errors.push(error.message)));
   t.after(async () => { await ctx.close(); assert.deepEqual(state.errors, []); });
-  async function open() {
+  async function open({tabs = false} = {}) {
     const page = await ctx.newPage();
-    await page.goto(appUrl);
+    // Existing cross-section component scenarios use the optional single-page layout.
+    await page.goto(tabs ? appUrl : appUrl + '?layout=full');
     await page.waitForFunction(() => !document.getElementById('connect').disabled);
     return page;
   }

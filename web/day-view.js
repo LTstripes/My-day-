@@ -1,6 +1,6 @@
 import {NOW, TASKS} from './core.js?v=0.14.0';
 import {preferredFile} from './device.js?v=0.15.0';
-import {nowContext, openTasksOnDate, tasksForDate, todayTasks} from './today.js?v=0.31.0';
+import {nowContext, openTasksOnDate, tasksForDate, todayTasks} from './today.js?v=0.32.0';
 
 const panels = new Map([
   [NOW, {element: document.getElementById('today-context')}],
@@ -158,7 +158,8 @@ function showWeek(content, reset = false) {
     const date = new Date(localDate + 'T12:00:00');
     date.setDate(date.getDate() + offset);
     const iso = calendarDate(date);
-    const rows = content ? tasksForDate(content, iso, offset !== 0).items.filter(item => item.kind !== 'done') : [];
+    const tasks = content && tasksForDate(content, iso, offset !== 0);
+    const rows = tasks?.selected ? tasks.items.filter(item => !item.undated && item.kind !== 'done') : [];
     const button = document.createElement('button');
     button.className = 'day';
     button.textContent = date.toLocaleDateString('ru-RU', {weekday: 'short'});
@@ -247,9 +248,18 @@ function render(name, panel) {
       const visible = filtered.filter(entry => entry.kind !== 'done');
       const done = filtered.filter(entry => entry.kind === 'done');
       if (visible.length) {
-        const list = document.createElement('ul');
-        for (const entry of visible) list.append(taskRow(entry, source));
-        body.append(list);
+        for (const general of [false, true]) {
+          const group = visible.filter(entry => Boolean(entry.undated) === general);
+          if (!group.length) continue;
+          if (general) {
+            const label = document.createElement('small');
+            label.textContent = 'Без даты';
+            body.append(label);
+          }
+          const list = document.createElement('ul');
+          for (const entry of group) list.append(taskRow(entry, source));
+          body.append(list);
+        }
       } else if (!term && unsupported) {
         body.textContent = done.length ? 'В заметке есть текст вне списка. Полный текст доступен в Drive.' :
           'Формат списка не распознан. Открой источник в Drive, чтобы увидеть текст.';
