@@ -609,6 +609,31 @@ test('undo restores only this project and rereads it, including failure and retr
   assert.equal(state.patches,0);
 });
 
+test('a renamed task source gives the same recovery steps on both tabs without reading its contents', async t => {
+  const {page, go, tasks, state} = await setup(t);
+  await go('week');
+  await page.locator('.week .day').nth(1).click();
+  const trip = page.locator('#agenda').getByText('Поездка');
+  await trip.waitFor();
+  const reads = state.mediaReads.length;
+  tasks.name = 'Check-To Do now.md';
+  await page.locator('#agenda-retry').click();
+  const error = page.locator('#agenda-task-status.error');
+  await error.waitFor();
+  const message = await error.innerText();
+  assert.match(message, /Верни.*To Do now\.md.*Обновить дела.*выбери/i);
+  assert.doesNotMatch(message, /Мысли|My-Day-test|шаблон/);
+  assert.equal(state.mediaReads.length, reads);
+  assert.equal(await trip.count(), 0);
+  await go('today');
+  assert.equal(await error.innerText(), message);
+  tasks.name = 'To Do now.md';
+  await page.locator('#agenda-retry').click();
+  await trip.waitFor();
+  assert.equal(await error.count(), 0);
+  assert.equal(state.patches, 0);
+});
+
 test('week keeps independent read times, refuses late events and retries just the failed source', async t => {
   const {page,ctx,go,tasks,state} = await setup(t);
   let fail = false, calls = 0, release;

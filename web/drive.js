@@ -1,7 +1,7 @@
 import {conditionalWrite, MAX_BYTES, SnapshotVersionChanged} from './conditional-write.js?v=0.41.0';
 export {MAX_BYTES, SnapshotVersionChanged};
 
-import {appendRecord, INBOX, recordConflictMessage, lfText, recordDelivery, supportedNote, TEST_FILE, writableNote} from './core.js?v=0.41.0';
+import {appendRecord, INBOX, recordConflictMessage, lfText, recordDelivery, supportedNote, TASKS, TEST_FILE, writableNote} from './core.js?v=0.41.0';
 import {validMarkdownName} from './device.js?v=0.41.0';
 
 const FILES = 'https://www.googleapis.com/drive/v3/files/';
@@ -42,8 +42,11 @@ async function metadata(id, request) {
 
 function checkFile(meta, id, expectedName, mode = 'note') {
   const markdown = mode === 'markdown';
-  if (meta.id !== id || meta.trashed || meta.mimeType?.startsWith('application/vnd.google-apps.') ||
-      !(markdown ? validMarkdownName(meta.name) : supportedNote(meta.name))) {
+  const invalidFile = meta.id !== id || meta.trashed || meta.mimeType?.startsWith('application/vnd.google-apps.');
+  if (!invalidFile && expectedName === TASKS && meta.name !== TASKS) {
+    throw new Error('Имя списка изменилось. Верни файлу имя «' + TASKS + '» в Drive и нажми «Обновить дела» или выбери другой список с этим именем.');
+  }
+  if (invalidFile || !(markdown ? validMarkdownName(meta.name) : supportedNote(meta.name))) {
     throw new Error(markdown ? 'Выбери обычный Markdown-файл с расширением .md.' :
       'Выбери Мысли.md, Now.md, To Do now.md или My-Day-test.md из тестового шаблона.');
   }

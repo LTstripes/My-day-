@@ -1,5 +1,5 @@
 import {TASKS} from './core.js?v=0.41.0';
-import {snapshot} from './drive.js?v=0.41.0';
+import {snapshot} from './drive.js?v=0.42.1';
 import {conditionalWrite, selectionError} from './conditional-write.js?v=0.41.0';
 import {insertTask, taskDelivery, todayTasks, datedTasks, reviseTask} from './today.js?v=0.34.0';
 
