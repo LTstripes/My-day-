@@ -1,5 +1,5 @@
-import {initDashboard} from './dashboard.js?v=0.36.0';
-import {markRelease, RADAR} from './radar.js?v=0.36.0';
+import {initDashboard} from './dashboard.js?v=0.37.0';
+import {markRelease, RADAR} from './radar.js?v=0.37.0';
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.14.0';
 import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.34.0';
 import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.18.1';
