@@ -207,6 +207,12 @@ body:not([data-view=full]) #library .source-head a { color:var(--green); font-we
 #back-today { align-self:flex-start; font-size:13px; padding:4px 10px; min-height:32px; margin-top:10px }
 body:is([data-view=today],[data-view=full]) #agenda[data-today] ul,
 body[data-view=week] .today-list-hint { display:none }
+#quick-start { background:var(--mint); border-radius:16px; padding:16px; margin:12px 0 18px }
+#quick-start p { margin:8px 0 0 }
+#found-files:not(:empty) { display:grid; gap:4px; margin:12px 0 }
+#found-files label { display:flex; gap:10px; align-items:center; font-weight:500; margin:0; padding:4px 0 }
+#found-files input { width:18px; height:18px; accent-color:var(--green) }
+#radar .plan-release { background:var(--green); color:var(--on) }
 #radar-pick { margin-top:12px; font-size:14px }
 #radar { margin-top:14px; scroll-margin:18px }
 #radar summary { font-size:18px; font-weight:600; color:var(--green) }

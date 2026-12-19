@@ -1,5 +1,5 @@
-import {initDashboard} from './dashboard.js?v=0.37.0';
-import {markRelease, RADAR} from './radar.js?v=0.37.0';
+import {initDashboard} from './dashboard.js?v=0.38.0';
+import {markRelease, parseRadar, RADAR, releaseTask, WISH} from './radar.js?v=0.38.0';
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.14.0';
 import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.34.0';
 import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.18.1';
@@ -43,6 +43,17 @@ const dashboard = initDashboard({
   pick: section => chooseFile(section === 'ideas' ? 'To Do then.md' : undefined, section),
   open: openContextReader,
   onRelease: changeRelease,
+  planRelease: async ({id, row}) => {
+    const feedback = message => { $('radar-status').textContent = message; };
+    const blocker = taskDraftBlocker(taskSource());
+    if (blocker) { feedback(blocker); $('radar-status').scrollIntoView({block:'nearest'}); return; }
+    const source = {fileId:id, name:RADAR, kind:'release', row};
+    const selected = () => device.notes?.some(note => note.id === id && note.name === RADAR && note.section === 'projects');
+    if (await copyToTaskDraft(source, releaseTask(row), selected, feedback)) {
+      taskEntry.message('Выбери дату и нажми «Добавить дело». Карточка останется в радаре.');
+      openTaskDraft();
+    } else if (selected()) $('radar-status').scrollIntoView({block:'nearest'});
+  },
   planIdea: async (note, idea, feedback) => {
     const reason = taskDraftBlocker(taskSource());
     if (reason) { feedback(reason); return; }
@@ -133,11 +144,111 @@ function showWorkspace() {
   startRoute = null;
   controls();
 }
+// Only list metadata for the standard notes already shared with this app.
+const dayFiles = new Map([
+  [TASKS, ''], [INBOX, ''], ['Последний разбор.md', 'review'],
+  ['To Do then.md', 'ideas'], [RADAR, 'projects'], [NOW, '']
+]);
+const initialFindInfo = $('find-info').textContent;
+function clearFound() {
+  $('found-files').replaceChildren();
+  $('open-files').hidden = true;
+  $('find-info').textContent = initialFindInfo;
+}
+$('find-files').onclick = () => run(async () => {
+  const current = session;
+  if (!current || !firstVisit()) return;
+  clearFound();
+  $('find-info').textContent = 'Ищу по названиям в доступных файлах…';
+  const read = sessionRequest(current);
+  const names = [...dayFiles.keys()].map(name => "name = '" + name + "'").join(' or ');
+  const query = new URLSearchParams({q:'trashed = false and (' + names + ')',
+    fields:'nextPageToken,incompleteSearch,files(id,name)', pageSize:'100'});
+  const found = new Map();
+  try {
+    let page;
+    do {
+      page = await (await read('https://www.googleapis.com/drive/v3/files?' + query)).json();
+      if (current !== session || !firstVisit() || networkChanged) return;
+      if (page.incompleteSearch) throw new Error('Поиск не завершён.');
+      for (const file of page.files) {
+        if (!dayFiles.has(file.name) || !validId(file.id)) continue;
+        found.set(file.name, found.has(file.name) ? null : file.id);
+      }
+      if (page.nextPageToken) query.set('pageToken', page.nextPageToken);
+    } while (page.nextPageToken);
+  } catch (error) {
+    if (current !== session) return;
+    clearFound();
+    if (error.access === 'expired' || error.access === 'consent') throw error;
+    $('find-info').textContent = 'Не удалось получить список. Повтори поиск или выбери файл через Picker.';
+    return;
+  }
+  for (const name of dayFiles.keys()) {
+    const id = found.get(name);
+    if (!id) continue;
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = true;
+    box.onchange = () => controls();
+    box.value = id;
+    box.name = name;
+    label.append(box, name === RADAR ? 'Радар релизов · ' + name : name);
+    $('found-files').append(label);
+  }
+  const count = $('found-files').childElementCount;
+  $('open-files').hidden = !count;
+  $('find-info').textContent = (count ? 'Проверь выбор. Открою только отмеченные файлы.' :
+    'Подходящих файлов пока нет. Выбери файл через Google Picker.') +
+    ([...found.values()].includes(null) ? ' Одноимённые файлы пропущены. Выбери нужный через Picker.' : '');
+}, 'find-files');
+
+$('open-files').onclick = () => run(async () => {
+  const current = session, previous = device;
+  const files = [...$('found-files').querySelectorAll('input:checked')].map(box => ({id:box.value, name:box.name}));
+  if (!current || !firstVisit() || !files.length) return;
+  const read = sessionRequest(current);
+  $('find-info').textContent = 'Открываю выбранные заметки…';
+  const results = await Promise.allSettled(files.map(({id,name}) =>
+    (dayFiles.get(name) ? markdownSnapshot : snapshot)(id, read, name)));
+  if (current !== session || previous !== device || !firstVisit() || networkChanged || !navigator.onLine) return;
+  const error = results.find(item => item.status === 'rejected');
+  if (error) {
+    if (['consent', 'expired'].includes(error.reason.access)) throw error.reason;
+    $('find-info').textContent = 'Не удалось открыть ' + files[results.indexOf(error)].name +
+      '. Сними отметку или повтори поиск. ' + errorMessage(error.reason);
+    return;
+  }
+  const notes = files.filter(file => dayFiles.get(file.name)).map(file => ({...file, section:dayFiles.get(file.name)}));
+  device = {...previous, fileIds:[], preferredIds:{}, noteNames:Object.create(null), notes, readerId:notes[0]?.id};
+  for (const {id,name} of files) {
+    if (dayFiles.get(name)) continue;
+    rememberFile(id, name);
+    device.preferredIds[name] = id;
+    if (!device.activeId || name === INBOX) device.activeId = id;
+  }
+  if (!persist()) { device = previous; return; }
+  listFiles();
+  showFirstSettings(false);
+  startRoute = null;
+  for (const {value} of results) {
+    updateSources(value);
+    if (value.meta.id === device.activeId) show(value);
+  }
+  status('Выбранные файлы открыты.' + (personal ? '' : ' Настройки действуют только в этой вкладке.'));
+  dashboard.navigate('#today');
+}, 'open-files');
+
 function updateWelcome(connected, locked) {
   const first = firstVisit();
   document.body.classList.toggle('first-visit', first);
   $('welcome').hidden = !first;
   $('welcome-choices').hidden = !connected;
+  if (!first || !connected) clearFound();
+  $('find-files').disabled = locked || !connected || !navigator.onLine;
+  for (const box of $('found-files').children) box.firstElementChild.disabled = locked;
+  $('open-files').disabled = $('find-files').disabled || !$('found-files').querySelector(':checked');
   $('welcome-tasks').disabled = $('welcome-thought').disabled = locked || !pickerReady;
   $('welcome-continue').hidden = !startRoute || !connected;
   $('welcome-continue').disabled = locked || !pickerReady;
@@ -372,13 +483,13 @@ async function copyToTaskDraft(source, text, selected, feedback) {
   const current = session;
   const fileId = taskSource()?.fileId;
   if (!current || !fileId || taskDraftBlocker(taskSource())) return;
-  const answer = source.kind === 'answer', idea = source.kind === 'idea';
+  const answer = source.kind === 'answer', idea = source.kind === 'idea', release = source.kind === 'release';
   const stillSelected = () => current === session && Date.now() < current.until && !storageFault &&
     navigator.onLine && !networkChanged && selected() && !device.taskDraft &&
-    (idea ? device.notes?.some(note => note.id === source.fileId && note.name === source.name && note.section === 'ideas')
-      : device.noteNames[source.fileId] === source.name) && preferredFile(device, TASKS) === fileId;
+    (release || (idea ? device.notes?.some(note => note.id === source.fileId && note.name === source.name && note.section === 'ideas')
+      : device.noteNames[source.fileId] === source.name)) && preferredFile(device, TASKS) === fileId;
   const saved = await run(async () => {
-    feedback(idea ? 'Сверяем идею со списком…' : answer ? 'Сверяем ответ и список дел с Drive…' : 'Сверяем мысль и список дел с Drive…');
+    feedback(release ? 'Сверяем релиз со списком…' : idea ? 'Сверяем идею со списком…' : answer ? 'Сверяем ответ и список дел с Drive…' : 'Сверяем мысль и список дел с Drive…');
     const read = sessionRequest(current);
     const checked = (id, promise) => promise.catch(error => {
       if (current === session && error.access) applyReadError(id, error, true);
@@ -391,9 +502,12 @@ async function copyToTaskDraft(source, text, selected, feedback) {
       ]);
       if (!stillSelected()) { feedback('Источник изменился. Выбери текст снова.'); return; }
       let matches;
-      if (idea) {
-        matches = noteList(inbox.content).some(group => group.items.some(row => row.text === source.text && row.kind !== 'done'));
-        if (!matches) { feedback('Идея изменилась. Обнови обзор.'); return; }
+      if (release || idea) {
+        if (release) {
+          matches = parseRadar(inbox.content).visible.some(item => item.title === source.row.title &&
+            item.link === source.row.link && item.type === source.row.type);
+        } else matches = noteList(inbox.content).some(group => group.items.some(row => row.text === source.text && row.kind !== 'done'));
+        if (!matches) { feedback(release ? 'Релиз изменился. Обнови обзор.' : 'Идея изменилась. Обнови обзор.'); return; }
         if (noteList(tasks.content).some(group => group.items.some(row => row.text === text))) {
           feedback('Такое дело уже есть в To Do now. Сверь список перед добавлением.');
           return;
@@ -921,6 +1035,7 @@ function controls() {
 }
 
 function endSession() {
+  clearFound();
   schedule.reset();
   startRoute = null;
   receipts.remove();
@@ -1461,7 +1576,9 @@ function changeRelease(target, mark) {
       const result = await markRelease(target, mark, request);
       if (!selected() || networkChanged) return;
       updateSources(result);
-      message.textContent = mark ? 'Скрыто. Вернуть можно в списке «Скрытые».' : 'Релиз снова в подборке.';
+      message.textContent = mark === WISH ? 'Добавлено в «Хотелки».' :
+        !mark && target.row.mark === WISH ? 'Убрано из хотелок.' :
+        mark ? 'Скрыто. Вернуть можно в списке «Скрытые».' : 'Релиз снова в подборке.';
     } catch (error) {
       if (!selected()) return;
       if (error.current) updateSources(error.current);

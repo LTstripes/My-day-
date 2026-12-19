@@ -185,6 +185,96 @@ test('books and vinyl can be filtered and marked independently of a film with th
   assert.equal(file.text,issue.replace('- [Маяк](https://example.org/lp)', '- [x] [Маяк](https://example.org/lp)'));
 });
 
+test('a new browser can select previously authorised sources without Picker or persistent storage', async t => {
+  const {state,open} = await fixture(browser,t);
+  state.pickerDown = true;
+  const page = await open({tabs:true});
+  page.setDefaultTimeout(6000);
+  const files = [
+    ['tasks','To Do now.md','- [ ] Позвонить'], ['inbox','Мысли.md','Мысль'],
+    ['issue','Releases_Radar.md',sample], ['review','Последний разбор.md','## Разбор 2026-12-19\nЕсть ответ'],
+    ['ideas','To Do then.md','- Отложить'], ['other','To Do then.md','- Похожий файл']
+  ];
+  for (const [id,name,text] of files) state.files.set(id,{name,text,version:1});
+  const rows = files.map(([id,name]) => ({id,name}));
+  state.listPage = token => token ? {files:rows.slice(-1)} : {files:rows.slice(0,-1),nextPageToken:'more'};
+  await page.locator('#connect').click();
+  await page.locator('#find-files').click();
+  await page.locator('#open-files').waitFor();
+  assert.equal(await page.locator('#found-files input').count(),4);
+  assert.deepEqual(state.mediaReads,[]);
+  await page.getByLabel('Мысли.md',{exact:true}).uncheck();
+  await page.locator('#open-files').click();
+  await page.locator('#today-tasks').getByText('Позвонить').waitFor();
+  await page.locator('#review').getByText('Есть ответ').waitFor();
+  await page.locator('#radar > summary').waitFor();
+  assert.deepEqual([...new Set(state.mediaReads)].sort(),['issue','review','tasks']);
+  assert.equal(await saved(page),null);
+  await page.locator('#page-menu a[href="#connection"]').last().click();
+  await page.locator('#disconnect').click();
+  assert.equal(await page.locator('#found-files input, #radar a').count(),0);
+  assert.equal(await saved(page),null);
+  assert.deepEqual(state.errors,[]);
+});
+
+test('a refused file in quick start is not silently bound or opened', async t => {
+  const {state,open} = await fixture(browser,t);
+  state.listPage = () => ({files:[{id:'blocked',name:'To Do now.md'}]});
+  state.files.set('blocked',{name:'To Do now.md',text:'- Тест',version:1,refusal:{status:403,reason:'insufficientFilePermissions'}});
+  const page = await open({tabs:true});
+  page.setDefaultTimeout(6000);
+  await page.locator('#connect').click();
+  await page.locator('#find-files').click();
+  await page.locator('#open-files').click();
+  await page.locator('#find-info').filter({hasText:'Не удалось открыть'}).waitFor();
+  assert.deepEqual(state.mediaReads,[]);
+  assert.equal(await saved(page),null);
+  assert.equal(state.patches,0);
+});
+
+test('reannouncing a wish above its original row keeps the chosen edition until unmarked', async t => {
+  const {page,go,pick} = await setup(t);
+  await go('projects');
+  const issue = sample.replace('## Уже вышло','## Уже вышло\r\n- [Маяк](https://example.org/repeat) · 19.12.2026 · Кино · Повтор');
+  const file = await pick('#radar-pick','fixture-radar','Releases_Radar.md',issue.replace('- [Маяк](https://example.org/movie)', '- [♥] [Маяк](https://example.org/movie)'));
+  await page.getByText('Открыть подборку →').click();
+  await page.getByRole('button',{name:/Хотелки · 1/}).click();
+  assert.equal(await page.locator('#radar a:visible').getAttribute('href'),'https://example.org/movie');
+  await page.getByRole('button',{name:'В хотелках · Маяк'}).click();
+  await page.locator('#radar-status').filter({hasText:'Убрано'}).waitFor();
+  assert.equal(file.text,issue);
+});
+
+test('wishlist round trip preserves bytes, drafts a dated task once, and keeps the source', async t => {
+  const {page,go,pick,tasks} = await setup(t);
+  await go('projects');
+  const file = await pick('#radar-pick','fixture-radar','Releases_Radar.md',sample);
+  await page.getByText('Открыть подборку →').click();
+  const action = name => page.locator('#radar').getByRole('button',{name}).click();
+  await action('Хочу · Маяк');
+  await action('Хотелки');
+  assert.equal(await page.locator('#radar a:visible').count(),1);
+  const wished = sample.replace('- [Маяк]', '- [♥] [Маяк]');
+  assert.equal(file.text,wished);
+  await action('В планы · Маяк');
+  await page.locator('#task-add-form [data-when=tomorrow]').click();
+  assert.equal((await saved(page)).taskDraft.text,'Посмотреть «Маяк»');
+  await page.locator('#task-add').click();
+  await page.locator('#task-status').filter({hasText:'20.12.2026'}).waitFor();
+  await action('В планы · Маяк');
+  await page.locator('#radar-status').filter({hasText:'уже есть'}).waitFor();
+  assert.equal(tasks.text.split('Посмотреть «Маяк»').length,2);
+  assert.equal(file.text,wished);
+  await action('В хотелках · Маяк');
+  await page.locator('#radar-status').filter({hasText:'Убрано'}).waitFor();
+  assert.equal(file.text,sample);
+  file.text = sample.replace('Маяк','Изменено');
+  file.version++;
+  await action('В планы · Маяк');
+  await page.locator('#radar-status').filter({hasText:'Релиз изменился'}).waitFor();
+  assert.ok(!(await saved(page)).taskDraft);
+});
+
 test('radar marks survive refresh, suppress a reannounced title and allow restoration without changing other bytes', async t => {
   const {page, go, pick, tasks} = await setup(t);
   await go('projects');
@@ -229,7 +319,11 @@ test('radar refuses a concurrent update and honours read-only access', async t =
   await page.locator('#radar-status').filter({hasText:'Радар изменился'}).waitFor();
   assert.equal(file.text, sample + '\r\nПравка из Obsidian');
   assert.equal(state.patches,0);
-  assert.equal(await page.locator('#radar button').count(),0);
+  assert.equal(await page.locator('#radar button:not(.plan-release)').count(),0);
+  await page.getByRole('button',{name:'В планы · Маяк'}).click();
+  await page.locator('#task-text').waitFor();
+  assert.equal((await saved(page)).taskDraft.text,'Посмотреть «Маяк»');
+  assert.equal(state.patches,0);
 });
 
 test('a comment cannot redirect a radar mark to an unrelated line', async t => {

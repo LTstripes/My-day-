@@ -99,6 +99,11 @@ export async function fixture(browser, t, contextOptions = {}, liveWorker = fals
     if (state.offline || file?.offline) return route.abort();
     const refusal = state.refusal ?? file?.refusal;
     if (refusal) return route.fulfill({status: refusal.status, headers, json: {error: {errors: [{reason: refusal.reason}]}}});
+    if (url.pathname === '/drive/v3/files' && state.listPage) {
+      assert.equal(req.method(), 'GET');
+      assert.match(url.searchParams.get('q'), /trashed = false/);
+      return route.fulfill({headers, json:state.listPage(url.searchParams.get('pageToken'))});
+    }
     if (!file) return route.fulfill({status: 404, headers, json: {error: {}}});
     const etag = () => '"fixture-v' + file.version + '"';
     if (url.pathname.startsWith('/drive/v2/files/')) {
