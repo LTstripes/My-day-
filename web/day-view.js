@@ -229,10 +229,17 @@ export function initSchedule(clientId, add) {
   return calendar;
 }
 
+const backToday = document.getElementById('back-today');
+backToday.onclick = () => {
+  weekOffset = selectedDay = 0;
+  showWeek();
+  week.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+};
+
 function showWeek() {
   if (weekDate !== localDate) {
     weekOffset = 0;
-    selectedDay = 1;
+    selectedDay = 0;
   }
   const focused = week.contains(document.activeElement);
   const first = new Date(localDate + 'T12:00:00');
@@ -269,6 +276,8 @@ function showWeek() {
     week.append(button);
     if (i !== selectedDay) continue;
     selectedDate = iso;
+    backToday.hidden = offset === 0;
+    agenda.toggleAttribute('data-today', offset === 0);
     if (focused) button.focus({preventScroll:true});
     const day = iso.replaceAll('-', '');
     const next = new Date(date);
@@ -295,6 +304,12 @@ function showWeek() {
       const source = datedSource(iso);
       for (const entry of rows) list.append(taskRow(entry, source));
       agenda.append(list);
+      if (offset === 0 && !appointments.length) {
+        const hint = document.createElement('p');
+        hint.className = 'today-list-hint';
+        hint.textContent = 'Дела на сегодня — в списке дня.';
+        agenda.append(hint);
+      }
     } else if (!appointments.length) {
       const message = document.createElement('p');
       message.textContent = taskSource() ? 'На эту дату дел нет.' : 'Для списка дел открой To Do now.md.';

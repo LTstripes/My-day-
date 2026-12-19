@@ -127,8 +127,9 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
   #today .day-card { padding-top:9px; }
 }
 </style>
-<link rel="stylesheet" href="./web/dashboard.css?v=0.34.0">
-<script type="module" src="./web/app.js?v=0.34.0"></script>
+<link rel="icon" type="image/svg+xml" href="./web/favicon.svg">
+<link rel="stylesheet" href="./web/dashboard.css?v=0.35.0">
+<script type="module" src="./web/app.js?v=0.35.0"></script>
 </head><body class="first-visit"><main>
 <header id="page-menu">
   <a class="brand" href="#today"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M6 24a14 14 0 0 1 28 0Z" fill="#eba953"/><path d="M2 24q10-7 21 0t15-2Q33 35 20 35T2 24Z" fill="currentColor"/><path d="M5 28q9-5 18 0t12 0" stroke="white" stroke-width="1.7"/><path d="M20 6V2M9 9 7 6M31 9l2-3" stroke="#d3933f" stroke-width="2" stroke-linecap="round"/></svg>My Day</a>
@@ -189,7 +190,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
     <div class="day-side">
     <article id="week" class="day-card">
       <div class="source-head"><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h3m4 0h2"/></svg>Планы на неделю</h3><div class="arrows"><button id="prev-week" aria-label="Предыдущая неделя"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><button id="next-week" aria-label="Следующая неделя"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
-      <div class="week"></div><div id="agenda" aria-live="polite"></div>
+      <div class="week"></div><button class="secondary" type="button" id="back-today" hidden>К сегодняшнему дню</button><div id="agenda" aria-live="polite"></div>
       <div class="schedule-actions">
         <button id="agenda-add" type="button" disabled>＋ Дело на этот день</button>
         <a id="event-add" target="_blank" rel="noopener noreferrer">Событие в Google ↗</a>
@@ -232,6 +233,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
     </article>
     <article id="projects" class="day-card">
       <div class="source-head"><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>Проекты</h3><button data-section="projects" disabled>＋ Добавить проект</button></div>
+      <button class="secondary" type="button" id="radar-pick" disabled>Подключить радар релизов</button>
       <div data-cards></div>
     </article>
   </div>
@@ -239,6 +241,10 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
       <div data-body class="day-body"></div>
       <div class="source-foot"><p data-state class="meta muted source-state" role="status"></p><button type="button" data-day-reader="Now.md" aria-label="Открыть текущий фокус в My Day" hidden disabled>Читать целиком</button><details class="source-menu"><summary>Источник фокуса</summary><div><button type="button" data-day-pick="Now.md" disabled>Выбрать Now.md</button><a data-open hidden target="_blank" rel="noopener noreferrer">Открыть в Drive ↗</a></div></details></div>
     </article>
+  <details id="radar" class="day-card" hidden>
+    <summary>Радар релизов <span></span></summary>
+    <div class="releases"></div>
+  </details>
   <div class="collection-links"><a href="#ideas">Идеи <span id="idea-count"></span> →</a><a href="#projects">Проекты <span id="project-count"></span> →</a></div>
   <div data-receipt="thought" hidden><p class="meta" role="status"></p><button type="button" class="secondary" aria-controls="receipt-detail">Открыть запись</button> <button type="button" class="secondary" data-thought-task aria-controls="task-entry thought-task-choice">В дело</button></div>
 </section>
@@ -425,5 +431,5 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
     <div class="actions"><button id="edit-save" type="submit">Сохранить</button><button class="secondary" id="edit-cancel" type="button">Отмена</button></div>
   </form>
 </dialog>
-<footer><small>My Day · 0.34.0</small></footer>
+<footer><small>My Day · 0.35.0</small></footer>
 </main></body></html>

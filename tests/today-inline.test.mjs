@@ -169,6 +169,8 @@ test('dashboard binds by id, reloads selected files and keeps future plans separ
     await page.locator('#reader-pick:enabled').waitFor({state:'attached'});
   }
   await pick('[data-day-pick="To Do now.md"]', 'list', 'To Do now.md', '- Общий список\n## 2026-12-19\n- [ ] Позвонить\n## 2026-12-20\n- [ ] Завтра на каток');
+  assert.match(await page.locator('#agenda').innerText(), /Сегодня, 19 декабря/);
+  await page.locator('.week .day').nth(1).click();
   assert.match(await page.locator('#agenda').innerText(), /Завтра на каток/);
   assert.doesNotMatch(await page.locator('#today-tasks').innerText(), /Завтра на каток/);
   assert.match(await page.locator('#today-tasks').innerText(), /Позвонить[^]*Без даты[^]*Общий список/);

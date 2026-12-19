@@ -68,6 +68,7 @@ test('idea becomes a dated draft and can be completed on the week without alteri
   await page.locator('#task-status').filter({hasText:'20.12.2026'}).waitFor();
   assert.equal(ideas.text,'- Музей');
   await go('week');
+  await page.locator('.week .day').nth(1).click();
   await page.locator('#agenda li').filter({hasText:'Музей'}).getByRole('checkbox').click();
   await page.locator('#agenda li').filter({hasText:'Музей'}).waitFor({state:'detached'});
   assert.match(tasks.text, /- \[x\] Музей/);
@@ -91,6 +92,7 @@ test('edit overdue task, schedule plain bullet and refuse to overwrite an extern
   await page.locator('#edit-save').click();
   await page.locator('#edit-task').waitFor({state:'hidden'});
   assert.match(tasks.text,/## 2027-01-05\n- \[ \] Книга/);
+  await page.locator('.week .day').nth(1).click();
   await page.locator('#agenda [data-edit-task]').first().click();
   await page.locator('#edit-text').fill('Другая поездка');
   tasks.version++;
@@ -109,7 +111,7 @@ test('calendar is optional, reads only the visible week and clears events on log
     const headers = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET, OPTIONS'};
     if (req.method() === 'OPTIONS') return route.fulfill({status:204,headers});
     calls.push([req.method(), new URL(req.url()).pathname]);
-    return route.fulfill({headers,json:{items:[{summary:'Тренировка', start:{date:'2026-12-20'}, end:{date:'2026-12-21'}}]}});
+    return route.fulfill({headers,json:{items:[{summary:'День рождения', start:{date:'2026-12-19'}, end:{date:'2026-12-20'}}]}});
   });
   await page.evaluate(() => gis.grant = false);
   await page.locator('#calendar-connect').click();
@@ -117,15 +119,35 @@ test('calendar is optional, reads only the visible week and clears events on log
   assert.equal(calls.length,0);
   await page.evaluate(() => gis.grant = true);
   await page.locator('#calendar-connect').click();
-  await page.locator('.appointment').filter({hasText:'Тренировка'}).waitFor();
+  await page.locator('.appointment').filter({hasText:'День рождения'}).waitFor();
+  await page.locator('.week .day').nth(1).click();
+  assert.equal(await page.locator('.appointment').count(),0);
   assert.deepEqual(calls,[['GET','/calendar/v3/calendars/primary/events']]);
   assert.match(await page.locator('#event-add').getAttribute('href'), /20261220\/20261221/);
   await page.locator('#next-week').click();
   await page.locator('.appointment').waitFor({state:'detached'});
-  await page.locator('#prev-week').click();
+  await page.locator('#back-today').click();
   await page.locator('.appointment').waitFor();
   await go('connection');
   await clickInMenu(page.locator('#disconnect'));
   assert.equal(await page.locator('.appointment').count(),0);
-  assert.doesNotMatch(JSON.stringify(await saved(page)),/Тренировка|synthetic-browser-token/);
+  assert.doesNotMatch(JSON.stringify(await saved(page)),/День рождения|synthetic-browser-token/);
+});
+
+test('radar displays a selected issue, skips unsafe links and clears on disconnect', async t => {
+  const {page, go, pick, tasks} = await setup(t);
+  await go('projects');
+  await pick('#radar-pick','fixture-radar','Releases_Radar.md',[
+    '# Радар релизов · 19.12.2026','## Уже вышло',
+    '- [Премьера](https://example.org/movie) · 18.12.2026 · Фильм · Продолжение',
+    '## Скоро','- [Новый сезон](https://example.org/show) · 15.01.2027 · Сериал · Знакомый автор',
+    '- [Иной](javascript:bad) · 20.01.2027 · Фильм · Остальное'
+  ].join('\n'));
+  await page.getByText('Открыть подборку →').click();
+  assert.equal(await page.locator('#radar a:visible').count(),2);
+  assert.equal(await page.locator('#radar a').first().getAttribute('href'),'https://example.org/movie');
+  assert.equal(tasks.version,1);
+  await go('connection');
+  await clickInMenu(page.locator('#disconnect'));
+  assert.equal(await page.locator('#radar a').count(),0);
 });

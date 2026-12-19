@@ -101,10 +101,63 @@ export function initDashboard({pick, open, detach, planIdea}) {
     return node;
   }
 
+  // Only a project explicitly selected through Picker can supply releases.
+  function parseRadar(content) {
+    const rows = [];
+    let group, issue = '';
+    for (const {text, literal} of contentLines(content)) {
+      if (literal) continue;
+      if (text.startsWith('#')) {
+        issue ||= /^# Радар релизов · (\d\d\.\d\d\.\d{4})\s*$/.exec(text)?.[1] ?? '';
+        group = /^## (Уже вышло|Скоро)\s*$/.exec(text)?.[1];
+        continue;
+      }
+      if (!group) continue;
+      const match = /^- \[([^\]]+)\]\((https:\/\/[^\s)]+)\) · (\d\d\.\d\d\.\d{4}) · (.+?) · (.+)$/u.exec(text);
+      if (!match) continue;
+      const [, title, link, date, type, reason] = match;
+      if (URL.canParse(link)) rows.push({group, title, link, date, type, reason});
+    }
+    return {rows, issue};
+  }
+
+  function renderRadar(selected) {
+    const radar = $('radar');
+    const files = selected.filter(note => note.name === 'Releases_Radar.md');
+    $('radar-pick').hidden = files.length > 0;
+    const data = files.length === 1 && cards.get(files[0].id)?.radar;
+    const list = radar.querySelector('.releases');
+    list.replaceChildren();
+    radar.hidden = !data?.rows?.length;
+    if (radar.hidden) {
+      radar.open = false;
+      radar.querySelector('summary span').textContent = '';
+      return;
+    }
+    radar.querySelector('summary span').textContent = [data.issue, data.rows.length + ' в подборке'].filter(Boolean).join(' · ');
+    for (const group of ['Уже вышло', 'Скоро']) {
+      const rows = data.rows.filter(entry => entry.group === group);
+      if (!rows.length) continue;
+      const column = element('div', '');
+      column.append(element('h4', group));
+      for (const row of rows) {
+        const item = element('article', '');
+        const link = element('a', row.title + ' ↗');
+        link.href = row.link;
+        link.rel = 'noopener noreferrer';
+        link.target = '_blank';
+        item.append(element('small', row.date + ' · ' + row.type), link, element('p', row.reason));
+        column.append(item);
+      }
+      list.append(column);
+    }
+  }
+
   function render(section) {
     const panel = $(section).querySelector('[data-cards]');
     const selected = sources.filter(note => note.section === section);
     panel.replaceChildren();
+    if (section === 'projects') renderRadar(selected);
     if (!selected.length) panel.append(element('p', hints[section]));
     if (section === 'review') {
       const button = document.querySelector('[data-section="review"]');
@@ -116,7 +169,7 @@ export function initDashboard({pick, open, detach, planIdea}) {
       const card = document.createElement('div');
       const date = cardData?.date;
       const duplicate = selected.some(other => other.id !== note.id && other.name === note.name);
-      const label = date ? 'Разбор за ' + date : note.name.replace(/\.md$/i, '');
+      const label = cardData?.radar ? 'Радар релизов · подборка' : date ? 'Разбор за ' + date : note.name.replace(/\.md$/i, '');
       const title = element('button', label + (duplicate ? ' · ' + note.id : '') + '  →');
       title.dataset.source = note.id;
       title.className = 'card-link';
@@ -128,7 +181,20 @@ export function initDashboard({pick, open, detach, planIdea}) {
       remove.setAttribute('aria-label', 'Убрать из раздела «' + note.name + '»');
       remove.onclick = () => detach(note.id);
       card.append(remove, title);
-      if (section === 'ideas' && rows?.length) {
+      if (cardData?.radar) {
+        const {issue, rows} = cardData.radar;
+        card.append(element('p', [issue, rows.length ? rows.map(row => row.title).join(' • ') : 'Нет новых релизов'].filter(Boolean).join(' · ')));
+        if (rows.length && !$('radar').hidden) {
+          const show = element('button', 'Открыть подборку →');
+          show.onclick = () => {
+            if (document.body.dataset.view !== 'full') navigate('#today');
+            $('radar').open = true;
+            $('radar').scrollIntoView({block:'start'});
+            $('radar').querySelector('summary').focus({preventScroll:true});
+          };
+          card.append(show);
+        }
+      } else if (section === 'ideas' && rows?.length) {
         const list = document.createElement('ul');
         for (const row of rows) {
           const item = element('li', '');
@@ -168,7 +234,8 @@ export function initDashboard({pick, open, detach, planIdea}) {
       const note = sources.find(n => n.id === meta.id && n.name === meta.name);
       if (!note) return;
       const date = note.section === 'review' ? reviewDate(content) : '';
-      cards.set(note.id, {rows: preview(content, note.section), date});
+      const radar = note.section === 'projects' && note.name === 'Releases_Radar.md';
+      cards.set(note.id, radar ? {radar:parseRadar(content)} : {rows:preview(content, note.section), date});
       render(note.section);
     },
     remove(id) {
