@@ -8,7 +8,6 @@ details{margin:14px 0}summary{cursor:pointer;color:var(--accent);width:fit-conte
 .grid.reading{grid-template-columns:minmax(0,1fr)}
 @media(max-width:680px){.grid{grid-template-columns:minmax(0,1fr)}}
 .masthead,.connection-bar,.day-head,.source-head,.source-foot{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
-.masthead{padding-bottom:1rem;border-bottom:1px solid var(--line);margin-bottom:1rem}.masthead h1{margin:0}.masthead nav{display:flex;flex-wrap:wrap;gap:1.1rem}
 .connection-bar{margin-bottom:1rem}.connection-bar .status{margin:0;flex:1 1 280px}.connection-bar button{flex:none}
 #today{padding:clamp(16px,3vw,30px);margin-bottom:22px}.day-head{align-items:flex-start}.day-head h2{font-size:clamp(1.8rem,4vw,2.6rem);letter-spacing:-.045em;line-height:1.15;margin:0}
 .day-head p{margin:6px 0 0}.day-head .actions{margin:0}.day-grid{margin-top:22px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
@@ -52,8 +51,6 @@ details{margin:14px 0}summary{cursor:pointer;color:var(--accent);width:fit-conte
 #today .source-foot a, #today .source-foot button { display:inline-flex; align-items:center; min-height:44px; }
 #library-capture-back { align-self:start; justify-self:start; }
 #today-capture-slot #capture label { margin-top:4px; }
-.page-menu { margin:0; }
-.page-menu summary { display:none; }
 #reader-find[open] ~ .reader-view-controls, #reader-find[open] ~ .source-foot #reader-full { display:none; }
 #reader-find > summary, #today-task-find > summary { min-height:44px; padding:9px 0; }
 #today-task-find { margin:4px 0 0; }
@@ -70,14 +67,11 @@ details{margin:14px 0}summary{cursor:pointer;color:var(--accent);width:fit-conte
 footer { margin-top:20px; font-size:.85rem; }
 @media(max-width:680px) {
   .masthead { display:grid; grid-template-columns:1fr auto; align-items:start; padding-bottom:12px; }
-  .page-menu summary { display:list-item; margin-left:auto; padding:10px 0; min-height:44px; }
-  .page-menu nav { max-width:11rem; justify-content:flex-end; gap:4px 14px; }
-  .page-menu nav a { padding:6px 0; }
   .connection-bar:has(#connect[data-connected]) { gap:2px; }
   .connection-bar:has(#connect[data-connected]) .status:not(.error) { border:0; padding:0; font-size:.9rem; }
   #today .day-grid { margin-top:14px; }
 }
-body.first-visit :is(#today,#plans,#search,#library,#notes,footer),
+body.first-visit :is(.capture-pill,#today,#plans,#search,#library,#notes),
 body.first-visit:not(.show-setup) #connection { display:none; }
 #welcome { margin-bottom:1rem; }
 #welcome-choices { max-width:40rem; margin:0 0 6px; }
@@ -133,9 +127,23 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
   #today .day-card { padding-top:9px; }
 }
 </style>
-<script type="module" src="./web/app.js?v=0.30.0"></script>
+<link rel="stylesheet" href="./web/dashboard.css?v=0.31.0">
+<script type="module" src="./web/app.js?v=0.31.0"></script>
 </head><body class="first-visit"><main>
-<header class="masthead"><div><small>My Day · 0.30.0</small><h1>Мой день</h1></div><details class="page-menu" id="page-menu" open><summary>Разделы</summary><nav aria-label="Разделы страницы"><a href="#today">Сегодня</a><a href="#plans">Планы</a><a href="#search">Поиск</a><a href="#library">Мои заметки</a><a href="#connection">Подключение</a></nav></details></header>
+<header id="page-menu">
+  <a class="brand" href="#today"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M6 24a14 14 0 0 1 28 0Z" fill="#eba953"/><path d="M2 24q10-7 21 0t15-2Q33 35 20 35T2 24Z" fill="currentColor"/><path d="M5 28q9-5 18 0t12 0" stroke="white" stroke-width="1.7"/><path d="M20 6V2M9 9 7 6M31 9l2-3" stroke="#d3933f" stroke-width="2" stroke-linecap="round"/></svg>My Day</a>
+  <nav aria-label="Разделы страницы"><a href="#today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Сегодня</a><a href="#week"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h3m4 0h2"/></svg>Планы</a><a href="#ideas"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-3-4-3.5-4-8a7 7 0 1 1 14 0c0 4.5-4 5-4 8ZM10 21h4"/></svg>Идеи</a><a href="#projects"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>Проекты</a><a href="#library"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4m-4 5h4m-4 5h4m4-9h5m-5 4h5"/></svg>Заметки</a></nav>
+  <div class="tools">
+    <a href="#search" aria-label="Поиск"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg></a>
+    <button id="theme" aria-label="Тёмная тема" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14A9 9 0 1 1 10 3.5 8 8 0 0 0 20.5 14Z"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+    <a href="#connection" aria-label="Подключение" title="Настройки подключения"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg></a>
+  </div>
+</header>
+<div class="hero">
+  <div><p class="eyebrow"><time id="today-date"></time><span class="visually-hidden"> · <span id="today-zone"></span></span></p>
+  <h1 id="today-title" tabindex="-1">Привет!</h1>
+  <div class="capture-pill"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12ZM13 20h7"/></svg><button id="today-capture" aria-controls="today-capture-slot" aria-expanded="false" disabled>Записать мысль</button><span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6"/></svg></span></div></div>
+</div>
 <div class="connection-bar"><div id="status" class="status" role="status" aria-live="polite">Загружаем библиотеки Google…</div><button id="connect" disabled>Подключить Google Drive</button></div>
 <div id="welcome" hidden>
   <section id="welcome-choices" aria-labelledby="welcome-title" hidden>
@@ -148,17 +156,11 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
   <button type="button" id="welcome-settings" class="quiet-button" aria-controls="connection" aria-expanded="false">Настройки устройства</button>
 </div>
 <section id="today" aria-labelledby="today-title">
-  <div class="day-head"><div><p class="day-date muted"><time id="today-date"></time><span class="visually-hidden"> · <span id="today-zone"></span></span></p><h2 id="today-title" tabindex="-1">Сегодня</h2></div>
-    <details id="today-tools" class="day-menu"><summary>Ещё</summary><div class="day-menu-content"><button id="today-refresh" class="quiet-button" disabled>Обновить обзор</button><button id="today-handoff" class="quiet-button" aria-controls="handoff-queue" hidden>К помощнику</button></div></details>
-  </div>
-    <article id="today-context" class="day-focus"><div class="source-head"><h3>Текущий фокус</h3></div>
-      <div data-body class="day-body"></div>
-      <div class="source-foot"><p data-state class="meta muted source-state" role="status"></p><button type="button" data-day-reader="Now.md" aria-label="Открыть текущий фокус в My Day" hidden disabled>Читать целиком</button><details class="source-menu"><summary>Источник фокуса</summary><div><button type="button" data-day-pick="Now.md" disabled>Выбрать Now.md</button><a data-open hidden target="_blank" rel="noopener noreferrer">Открыть в Drive ↗</a></div></details></div>
-    </article>
-  <div class="actions quick-actions"><button id="today-capture" aria-controls="today-capture-slot" aria-expanded="false" disabled>Записать мысль</button><button id="today-new-task" type="button" class="secondary" aria-controls="task-entry" disabled>Новое дело</button><button id="today-task-draft" type="button" class="secondary" aria-controls="task-entry" hidden disabled>К черновику дела</button></div>
+
+  <div class="actions quick-actions"><details id="today-tools" class="day-menu"><summary>Ещё</summary><div class="day-menu-content"><button id="today-refresh" class="quiet-button" disabled>Обновить обзор</button><button id="today-handoff" class="quiet-button" aria-controls="handoff-queue" hidden>К помощнику</button></div></details><button id="today-new-task" type="button" class="secondary" aria-controls="task-entry" disabled>Новое дело</button><button id="today-task-draft" type="button" class="secondary" aria-controls="task-entry" hidden disabled>К черновику дела</button></div>
   <div id="today-capture-slot" hidden><button id="today-capture-close" class="secondary" type="button">Свернуть</button></div>
   <div class="day-grid">
-    <article id="today-tasks" class="day-card"><div class="task-heading"><div class="source-head"><h3 tabindex="-1">Дела на сегодня</h3></div>
+    <article id="today-tasks" class="day-card"><div class="task-heading"><div class="source-head"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 2 2 4-4m-6 12 2 2 4-4M12 6h9m-9 10h9"/></svg><h3 tabindex="-1">Дела на сегодня</h3></div>
       <details id="today-task-find" hidden>
         <summary>Найти дело</summary>
         <label for="today-task-query">Слово или фраза</label>
@@ -181,6 +183,11 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
       <div class="source-foot"><button type="button" data-day-reader="To Do now.md" aria-label="Открыть список дел в My Day" hidden disabled>Открыть список целиком</button><details class="source-menu"><summary>Источник дел</summary><div><button type="button" data-day-pick="To Do now.md" disabled>Выбрать To Do now.md</button><a data-open hidden target="_blank" rel="noopener noreferrer">Открыть в Drive ↗</a></div></details></div>
     </article>
     <div class="day-side">
+    <article id="week" class="day-card">
+      <div class="source-head"><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h3m4 0h2"/></svg>Планы на неделю</h3><div class="arrows"><button id="prev-week" aria-label="Предыдущая неделя"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><button id="next-week" aria-label="Следующая неделя"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
+      <div class="week"></div><div id="agenda" aria-live="polite"></div>
+      <a href="#plans">Открыть планы из заметок <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a>
+    </article>
     <article id="today-attention" class="day-card" hidden>
       <h3>Требуют внимания</h3>
       <label for="today-attention-filter">Показать</label>
@@ -201,6 +208,24 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
     </article>
     </div>
   </div>
+  <article id="review" class="day-card">
+    <div class="source-head"><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4c-1.3 6.7-2.4 7.8-9 9 6.6 1.3 7.7 2.4 9 9 1.3-6.6 2.4-7.7 9-9-6.6-1.2-7.7-2.3-9-9ZM19 2v6m-3-3h6"/></svg>Вечерний разбор</h3><button data-section="review" disabled>Выбрать разбор</button></div>
+    <div data-cards></div>
+  </article>
+  <div class="collections">
+    <article id="ideas" class="day-card">
+      <div class="source-head"><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-3-4-3.5-4-8a7 7 0 1 1 14 0c0 4.5-4 5-4 8ZM10 21h4"/></svg>Идеи</h3><button data-section="ideas" disabled>Выбрать To Do then.md</button></div>
+      <div data-cards></div>
+    </article>
+    <article id="projects" class="day-card">
+      <div class="source-head"><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>Проекты</h3><button data-section="projects" disabled>＋ Добавить проект</button></div>
+      <div data-cards></div>
+    </article>
+  </div>
+    <article id="today-context" class="day-focus"><div class="source-head"><h3>Текущий фокус</h3></div>
+      <div data-body class="day-body"></div>
+      <div class="source-foot"><p data-state class="meta muted source-state" role="status"></p><button type="button" data-day-reader="Now.md" aria-label="Открыть текущий фокус в My Day" hidden disabled>Читать целиком</button><details class="source-menu"><summary>Источник фокуса</summary><div><button type="button" data-day-pick="Now.md" disabled>Выбрать Now.md</button><a data-open hidden target="_blank" rel="noopener noreferrer">Открыть в Drive ↗</a></div></details></div>
+    </article>
   <div data-receipt="thought" hidden><p class="meta" role="status"></p><button type="button" class="secondary" aria-controls="receipt-detail">Открыть запись</button> <button type="button" class="secondary" data-thought-task aria-controls="task-entry thought-task-choice">В дело</button></div>
 </section>
 <section id="plans" aria-labelledby="plans-title">
@@ -371,5 +396,5 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
   </div>
   <div class="actions"><button id="handoff-next" type="button" class="secondary" disabled>Следующая без ответа</button></div>
 </section>
-<footer><a href="./prototype/">Макет</a></footer>
+<footer><small>My Day · 0.31.0</small></footer>
 </main></body></html>

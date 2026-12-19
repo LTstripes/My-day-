@@ -43,7 +43,7 @@ export function attentionStatus(date, now) {
   return dueDay <= localDay(end) ? statusNames.soon : null;
 }
 
-export function initAttention(panel, onOpen) {
+export function initAttention(panel, onOpen, dashboard) {
   const list = panel.querySelector('ul');
   const filter = panel.querySelector('#today-attention-filter');
   const empty = panel.querySelector('#today-attention-empty');
@@ -127,11 +127,13 @@ export function initAttention(panel, onOpen) {
       if (next.get(id) !== name) forget(id);
     }
     sources = next;
+    dashboard?.sources(notes);
     render();
   }
   function show({meta, content}) {
     if (sources.get(meta.id) !== meta.name) return;
     forget(meta.id);
+    dashboard?.show(meta, content);
     const date = attentionDate(content);
     if (date) dates.set(meta.id, {...date, canEdit: meta.capabilities?.canEdit === true && meta.name !== TEST_FILE});
     render();
@@ -140,6 +142,7 @@ export function initAttention(panel, onOpen) {
     if (!sources.has(id)) return;
     forget(id);
     failed.add(id);
+    dashboard?.remove(id);
     render();
   }
   async function refresh(excludedIds, read) {
@@ -149,6 +152,7 @@ export function initAttention(panel, onOpen) {
       if (skip.has(id)) continue;
       const attempt = {};
       pending.set(id, attempt);
+      dashboard?.remove(id);
       dates.delete(id);
       failed.delete(id);
       reads.push((async () => {
@@ -174,6 +178,7 @@ export function initAttention(panel, onOpen) {
     dates.clear();
     failed.clear();
     pending.clear();
+    dashboard?.clear();
     render();
   }
   filter.addEventListener('change', render);

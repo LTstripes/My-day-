@@ -122,7 +122,7 @@ export function firstPlanAction(markdown) {
   return null;
 }
 
-function tasksForDate(markdown, isoDate, explicitDateOnly) {
+export function tasksForDate(markdown, isoDate, explicitDateOnly) {
   const sections = [];
   const day = {items: [], unsupported: false};
   const undated = {items: [], unsupported: false};

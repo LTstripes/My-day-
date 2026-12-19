@@ -1,0 +1,183 @@
+import {contentLines, firstPlanAction, noteList} from './today.js?v=0.31.0';
+
+const $ = id => document.getElementById(id);
+
+function excerpt(content, section) {
+  let text = '';
+  for (const line of contentLines(content)) {
+    if (line.literal) continue;
+    if (section === 'review' && /^#{1,6}\s+Разбор(?=\s|$)/iu.test(line.text)) {
+      text = '';
+      continue;
+    }
+    if (/^\s*(#|<!--)/.test(line.text) || !line.text.trim()) continue;
+    text += ' ' + line.text.trim().replace(/^[-*]\s+(\[.\]\s+)?/, '');
+    if (section !== 'review' && text.length > 160) break;
+  }
+  return text.trim();
+}
+
+function preview(content, section) {
+  if (section === 'ideas') {
+    const items = noteList(content).flatMap(group => group.items)
+      .filter(item => item.kind !== 'done').map(item => item.text);
+    return items.length ? items : ['Нет открытых пунктов списка.'];
+  }
+  const text = (section === 'projects' && firstPlanAction(content)) || excerpt(content, section);
+  return [text.length > 240 ? text.slice(0, 239) + '…' : text || 'Открыть заметку целиком'];
+}
+
+export function initDashboard({pick, open, detach}) {
+  document.querySelector('.hero').insertAdjacentHTML('afterbegin', scene());
+  const theme = $('theme');
+  function setTheme(dark) {
+    document.documentElement.classList.toggle('dark', dark);
+    theme.setAttribute('aria-pressed', String(dark));
+  }
+  setTheme(matchMedia('(prefers-color-scheme: dark)').matches);
+  theme.onclick = () => setTheme(theme.getAttribute('aria-pressed') !== 'true');
+  function highlight() {
+    const hash = location.hash === '#plans' ? '#week' : location.hash || '#today';
+    for (const link of document.querySelectorAll('#page-menu nav a')) {
+      if (link.hash === hash) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    }
+  }
+  window.addEventListener('hashchange', highlight);
+  highlight();
+
+  const hints = {
+    review: 'Выбери заметку с разбором Леры. Здесь появится фрагмент после заголовка «Разбор».',
+    ideas: 'Отложенные идеи из списка To Do then.',
+    projects: 'Выбери заметку из папки Project. Можно добавить несколько проектов.'
+  };
+  const cards = new Map();
+  let sources = [], pickDisabled = true, openDisabled = true;
+  const buttons = document.querySelectorAll('[data-section]');
+  for (const button of buttons) button.onclick = () => pick(button.dataset.section);
+
+  function controls(noPick, noOpen) {
+    pickDisabled = noPick;
+    openDisabled = noOpen;
+    for (const button of buttons) button.disabled = noPick;
+    for (const button of document.querySelectorAll('[data-cards] button')) button.disabled = noOpen;
+  }
+
+  function element(tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+
+  function render(section) {
+    const panel = $(section).querySelector('[data-cards]');
+    const selected = sources.filter(note => note.section === section);
+    panel.replaceChildren();
+    if (!selected.length) panel.append(element('p', hints[section]));
+    for (const note of selected) {
+      const rows = cards.get(note.id);
+      const card = document.createElement('div');
+      const duplicate = selected.some(other => other.id !== note.id && other.name === note.name);
+      const title = element('button', note.name.replace(/\.md$/i, '') + (duplicate ? ' · ' + note.id : '') + '  →');
+      title.dataset.source = note.id;
+      title.className = 'card-link';
+      title.onclick = () => open(note, () => Array.from(panel.querySelectorAll('.card-link'))
+        .find(button => button.dataset.source === note.id));
+      const remove = element('button', '×');
+      remove.className = 'detach';
+      remove.title = 'Убрать из раздела, оставить в заметках';
+      remove.setAttribute('aria-label', 'Убрать из раздела «' + note.name + '»');
+      remove.onclick = () => detach(note.id);
+      card.append(remove, title);
+      if (section === 'ideas' && rows?.length) {
+        const list = document.createElement('ul');
+        for (const row of rows) list.append(element('li', row));
+        card.append(list);
+      } else card.append(element('p', rows?.[0] ?? 'Нет свежих данных. Подключи Drive или обнови обзор.'));
+      panel.append(card);
+    }
+    controls(pickDisabled, openDisabled);
+  }
+
+  Object.keys(hints).forEach(render);
+  return {
+    controls,
+    sources(notes) {
+      const next = notes.filter(note => note.section);
+      for (const note of sources) {
+        if (!next.some(n => n.id === note.id && n.name === note.name && n.section === note.section)) cards.delete(note.id);
+      }
+      if (JSON.stringify(next) === JSON.stringify(sources)) return;
+      sources = next;
+      Object.keys(hints).forEach(render);
+    },
+    show(meta, content) {
+      const note = sources.find(n => n.id === meta.id && n.name === meta.name);
+      if (!note) return;
+      cards.set(note.id, preview(content, note.section));
+      render(note.section);
+    },
+    remove(id) {
+      if (cards.delete(id)) render(sources.find(n => n.id === id).section);
+    },
+    clear() {
+      cards.clear();
+      Object.keys(hints).forEach(render);
+    },
+    feedback(section, message) {
+      render(section);
+      if (message) $(section).querySelector('[data-cards]').prepend(element('p', message));
+    }
+  };
+}
+
+// Static landscape from the design. No note content enters SVG markup.
+function scene(){
+ let seed=203;
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+ let pines='',ripples='';
+ for(const [a,b,h,c,s] of [[324,689,135,'#658e80',.55],[455,647,154,'#386e63',.65],[902,1201,143,'#507e6b',.75],[975,1201,165,'#21554b',1],[1030,1201,217,'#123f39',1.6]]){
+   const slope=a<700?-1:1;
+   let path='M'+a+' '+(h+5);
+   for(let x=a;x<=b;x+=3){
+    const rel=(x-a)/(b-a), t=slope===1?rel:1-rel;
+    const y=h-Math.pow(t,1.07)*(h===217?62:34)+3*Math.sin(x/21)+rand()*3;
+    const tall=(4+rand()**3*27)*s*(.2+t);
+    pines+='<use href="#fir" x="0" y="0" transform="translate('+x+' '+y.toFixed(1)+') scale('+(tall*.008).toFixed(3)+' '+(tall*.01).toFixed(3)+')" fill="'+c+'"/>';
+    path+='L'+x+' '+y.toFixed(1);
+   }
+   pines+='<path fill="'+c+'" d="'+path+(slope>0 ? 'V235H'+(a+100)+'L'+(a+24)+' '+(h+12)+'l-58 -5' : 'l40 5 -90 9 49 2 -130 28H'+a)+'Z"/>';
+ }
+ for(let i=0;i<115;i++){
+   const x=580+rand()*540,y=145+rand()*85;
+   ripples+='<path d="M'+x.toFixed(0)+' '+y.toFixed(1)+'h'+(rand()*36+3).toFixed(0)+'" stroke="'+(rand()>.44?'#faf0cc':'#43847b')+'" opacity=".36"/>';
+ }
+ return `<svg class="scene" aria-hidden="true" viewBox="0 0 1200 229" preserveAspectRatio="none">
+ <defs>
+ <linearGradient id="morning" x2="0" y2="1"><stop stop-color="#f3d6b6"/><stop offset=".55" stop-color="#ffe9be"/><stop offset="1" stop-color="#f9d9a3"/></linearGradient>
+ <linearGradient id="lake" x2=".16" y2="1"><stop stop-color="#fbe4b6"/><stop offset=".6" stop-color="#a8c8b2"/><stop offset="1" stop-color="#6da397"/></linearGradient>
+ <linearGradient id="shine"><stop stop-color="#fff7cc" stop-opacity="0"/><stop offset=".5" stop-color="#fff5c7"/><stop offset="1" stop-color="#fff7cc" stop-opacity="0"/></linearGradient>
+ <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency=".56" numOctaves="3" stitchTiles="stitch"/></filter>
+ <path id="fir" d="M0-100l-6 23 3-2-9 20 6-3-11 21 9-4-15 24 11-5-18 23 28-7v12h4v-12l28 7-17-23 10 5-15-24 9 4-11-21 6 3-9-20 3 2Z"/>
+ </defs>
+ <path fill="url(#morning)" d="M0 0h1200v229H0z"/>
+ <circle cx="836" cy="78" r="48" fill="#fff4c9" opacity=".45"/>
+ <circle cx="836" cy="78" r="40" fill="#fff9de"/>
+ <g fill="#ffefd1" opacity=".74"><path d="M492 52q51-11 82-6 28-23 67-5 31 0 59 9Z"/><path d="M920 37q33-9 63-9 34-19 74-2l60 6Z"/><path d="M612 78q39-7 88-6l115 6Z"/></g>
+ <path fill="#e0b99a" d="m365 77 97-21 88 24 46-11 27 6 26-7 54 23 31-8 50 14 25-5 34 8 59-24 12 3 22-10 46-6 55-23 93 38 80-31v112H300Z"/>
+ <path fill="#c4b49a" d="m391 79 139-7 30 10 60-3 61 22 53-6 61 15 53-1 79-10 70-31 42 3 92-25 69 23v80H400Z"/>
+ <path fill="#9ea993" d="m333 57 81-9 46 22 34-3 52 22 42 1 98 24 65-4 77 13 66-11 39-2 69-26 111-12 89-22v98H347Z"/>
+ <path fill="#849e8d" d="M323 88q111-37 211 5l55 4 39 15 60 4 44 10 82 12 90-15 69-17 77-9 150-33v83H328Z"/>
+ <path fill="#658c80" d="M1200 74q-52-16-144 15L950 124l-85 16h335Z"/>
+ <path fill="url(#lake)" d="M0 137h1200v92H0z"/><path fill="url(#shine)" d="M805 137h60l77 92H739Z"/>
+ ${ripples}
+ <path fill="#497665" opacity=".65" d="m1200 141-274 10 87 6-42 5 130 11 99 9Z"/>
+ <path fill="#5c8777" opacity=".7" d="M422 138l231 17-31 4 76 6-91 7 24 4-173 19Z"/>
+ ${pines}
+ <g fill="#15433c"><use href="#fir" transform="translate(1186 202) scale(1.4 1.9)"/><use href="#fir" transform="translate(1156 198) scale(1.1 1.55)"/><use href="#fir" transform="translate(1116 198) scale(.75 1.05)"/></g>
+ <g stroke="#35534b" stroke-width="1.7" fill="none" stroke-linecap="round"><path d="M690 58q7 0 12 5 2-6 9-8m14-12q6-1 10 4 3-6 9-7m-1 25q5 0 8 4 3-5 8-6"/></g>
+ <g transform="translate(877 183)"><path d="M-29-4Q0 2 29-4L19 2h-39Z" fill="#774333"/><path d="M-27 5h49m-37 3h19" stroke="#607f71"/><circle cy="-12" r="3.3" fill="#283f39"/><path d="M-5-1q0-11 5-9t5 9" fill="#ba602e"/><path d="m-12-10 25 15" stroke="#314e46" stroke-width="2"/></g>
+ <path fill="#15433c" d="M0 139q242-78 477 17l109 29 62 6 24 10 48 8-53 7 79 13H0Z"/>
+ <path filter="url(#paper)" opacity=".11" d="M0 0h1200v229H0z"/>
+ </svg>`
+}
