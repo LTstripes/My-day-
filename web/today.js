@@ -73,10 +73,9 @@ export function* contentLines(markdown, forInsertion = false) {
 function dayHeading(title, isoDate, explicitDateOnly = false) {
   const datePattern = /(?:^|[^\d])(\d{4}-\d{2}-\d{2})(?!\d)/g;
   const date = datePattern.exec(title);
-  if (explicitDateOnly && date) return date[1] === isoDate && !datePattern.test(title);
+  if (date) return date[1] === isoDate && !datePattern.test(title);
   const words = title.toLowerCase().match(/\p{L}+/gu) ?? [];
   if (words.some(word => ['вчера', 'завтра', 'позавчера', 'послезавтра'].includes(word))) return false;
-  if (date) return date[1] === isoDate;
   const today = words.indexOf('сегодня');
   return today === -1 ? undefined : !explicitDateOnly && words[today - 1] !== 'не';
 }
@@ -165,6 +164,108 @@ export function openTasksOnDate(markdown, isoDate) {
   return tasksForDate(markdown, isoDate, true).items.filter(entry => entry.kind === 'open');
 }
 
+
+export function validDate(value) {
+  return typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value) && !value.startsWith('0000') &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
+}
+
+// Collect explicit dates in one pass. A range or nested conflicting date cannot set a deadline.
+export function datedTasks(markdown) {
+  const groups = new Map(), sections = [];
+  let date;
+  for (const {text, literal, lineIndex} of contentLines(markdown)) {
+    if (literal) continue;
+    const heading = headingPattern.exec(text);
+    if (heading) {
+      sections.length = heading[1].length - 1;
+      const dates = heading[2].match(/(?<!\d)\d{4}-\d\d-\d\d(?!\d)/g) ?? [];
+      const key = dates.length === 1 && validDate(dates[0]) ? dates[0] : null;
+      sections.push(dates.length ? key : dayHeading(heading[2], '', true) === undefined ? undefined : null);
+      const parents = sections.filter(section => section !== undefined);
+      date = parents.every(entry => entry === parents[0]) ? parents[0] : null;
+      if (date && !groups.has(date)) groups.set(date, []);
+      continue;
+    }
+    const item = date && listItem(text, false);
+    if (item && !/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(text)) {
+      groups.get(date).push({...item, lineIndex});
+    }
+  }
+  return groups;
+}
+
+function datedBlock(markdown, due, rows) {
+  if (!validDate(due)) throw new Error('Проверь дату дела.');
+  let target, end, parent;
+  for (const {text, literal, lineIndex} of contentLines(markdown, true)) {
+    const heading = !literal && headingPattern.exec(text);
+    if (!heading) continue;
+    if (target != null) end ??= lineIndex;
+    if (heading[1] === '#') parent = heading[2];
+    if (dayHeading(heading[2], due, true) !== true) continue;
+    if (target != null) throw new Error('На эту дату есть несколько разделов. Уточни заголовки в Obsidian.');
+    target = lineIndex;
+  }
+  const eol = markdown.match(/\r\n|[\r\n]/)?.[0] ?? '\n';
+  const lines = markdown.split(/(\r\n|[\r\n])/);
+  const index = end == null ? lines.length : 2 * end;
+  const before = lines.slice(0, index).join('');
+  const after = lines.slice(index).join('');
+  const lead = before && before !== '\uFEFF' && !/[\r\n]$/.test(before) ? eol : '';
+  // A new section must not inherit a different date from a level-one heading.
+  const level = parent && dayHeading(parent, due, true) !== undefined ? '# ' : '## ';
+  const prefix = before + lead + (target == null ? level + due + eol : '');
+  return {content: prefix + rows.join(eol) + eol + after, line: prefix.split(/\r\n?|\n/).length + rows.length - 2};
+}
+
+function verifyRow(content, date, line, text, kind) {
+  const item = datedTasks(content).get(date)?.find(entry => entry.lineIndex === line);
+  if (item?.kind !== kind || item.text !== text) {
+    throw new Error('Проверь раздел даты и оформление строки в Obsidian. Список не изменён.');
+  }
+}
+
+export function reviseTask({content, line, date, scheduled}, text, due) {
+  if (!text || text !== text.trim() || text.length > 300 || /[\x00-\x1f\x7f\u2028\u2029]/.test(text)) {
+    throw new Error('Введи дело одной строкой, до 300 символов.');
+  }
+  const find = value => (scheduled ? datedTasks(value).get(date) : todayTasks(value, date).items)
+    ?.find(entry => entry.lineIndex === line);
+  const item = find(content);
+  const bom = content.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const lines = content.slice(bom.length).split(/(\r\n|[\r\n])/);
+  const row = lines[line * 2];
+  const parts = /^([ \t]*(?:[-+*]|\d+[.)])[ \t]+(?:\[ \][ \t]+)?)(.*?)([ \t]*)$/.exec(row);
+  if (!item || item.kind === 'done' || !parts || parts[2] !== item.text) {
+    throw new Error('У дела особое оформление. Исправь эту строку в Obsidian.');
+  }
+  const convert = due && item.kind === 'bullet';
+  const updated = parts[1] + (convert ? '[ ] ' : '') + text + parts[3];
+  if (!due) {
+    lines[line * 2] = updated;
+    const next = bom + lines.join('');
+    const result = find(next);
+    if (result?.kind !== item.kind || result.text !== text) throw new Error('Проверь разметку в тексте дела.');
+    return next;
+  }
+  const following = lines.slice(line * 2 + 2).join('').replace(/^(?:[ \t]*\r?\n)*/, '');
+  const [first, second] = following.split(/\r\n?|\n/, 2);
+  const nextTask = taskMarker.test(first) && /^- \[[ xX]\] .+/.test(second ?? '');
+  if (/^[ \t]/.test(parts[1]) || (following && !nextTask && !/^(?:#{1,6}\s|(?:[-+*]|\d+[.)])\s)/.test(first))) {
+    throw new Error('Перенеси дело с вложенным текстом целиком в Obsidian.');
+  }
+  const previous = lines[line * 2 - 2] ?? '';
+  const op = taskMarker.exec(previous)?.[1];
+  const start = op ? line - 1 : line;
+  if (op && taskRecord(content, op).state !== 'found') throw new Error('Проверь метку дела в Obsidian.');
+  lines.splice(start * 2, op ? 4 : 2);
+  const result = datedBlock(bom + lines.join(''), due, op ? [previous, updated] : [updated]);
+  verifyRow(result.content, due, result.line, text, convert ? 'open' : item.kind);
+  if (op && taskRecord(result.content, op).text !== text) throw new Error('Не удалось сохранить метку дела.');
+  return result.content;
+}
+
 // Insert into a heading's own body, before its first subheading or the next
 // section. This prevents an item for today from landing in a nested day.
 function insertionPlaces(markdown, isoDate) {
@@ -235,7 +336,14 @@ export function taskRecord(markdown, operation) {
 export function taskDelivery(markdown, draft) {
   if (!validTask(draft)) return 'conflict';
   const record = taskRecord(markdown, draft.op);
-  if (record.state === 'found') return record.text === draft.text ? 'delivered' : 'conflict';
+  if (record.state === 'found') {
+    if (record.text !== draft.text) return 'conflict';
+    if (draft.due) {
+      const line = markdown.slice(0, record.range.start).split(/\r\n?|\n/).length - 1;
+      if (!datedTasks(markdown).get(draft.due)?.some(item => item.lineIndex === line)) return 'conflict';
+    }
+    return 'delivered';
+  }
   return record.state;
 }
 
@@ -244,6 +352,12 @@ export function insertTask(markdown, draft) {
   const delivery = taskDelivery(markdown, draft);
   if (delivery === 'delivered') return markdown;
   if (delivery === 'conflict') throw new Error('Метка дела или текст изменились. Проверь файл перед повтором.');
+  if (draft.due) {
+    const result = datedBlock(markdown, draft.due, ['<!-- my-day:task:' + draft.op + ' -->', '- [ ] ' + draft.text]);
+    verifyRow(result.content, draft.due, result.line, draft.text, 'open');
+    if (taskDelivery(result.content, draft) !== 'delivered') throw new Error('Проверь текст дела.');
+    return result.content;
+  }
   const {choices, defaultId} = insertionPlaces(markdown, draft.date);
   const place = choices.find(choice => choice.id === (draft.place || defaultId));
   if (!place) throw new Error('Выбери, в какой раздел добавить дело.');

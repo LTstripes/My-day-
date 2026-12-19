@@ -135,7 +135,7 @@ body[data-view=today] .collections,
 body:is([data-view=ideas],[data-view=projects]) #today > :not(.collections),
 body[data-view=ideas] #projects,body[data-view=projects] #ideas,
 body[data-view=week] #today > :not(.day-grid),
-body[data-view=week] :is(#today-tasks,#week a),
+body[data-view=week] :is(#today-tasks,#week > a[href="#plans"]),
 body:not([data-view=today]) .collection-links { display:none }
 body:is([data-view=ideas],[data-view=projects]) .collections,
 body[data-view=week] #today .day-grid { display:block }
@@ -165,3 +165,41 @@ body[data-view=today] #today .day-card { padding-block:18px }
 body[data-view=today] #today .day-grid { margin-top:12px }
 body:not([data-view=full]) #library > article { margin-top:16px }
 body:not([data-view=full]) #library .source-head a { color:var(--green); font-weight:600 }
+
+/* Day planning */
+#today li:has(> [data-edit-task]) { position:relative; padding-right:40px; min-height:40px }
+#today [data-edit-task] {
+  position:absolute; right:0; top:50%; transform:translateY(-50%); padding:0; width:34px; height:34px;
+  min-height:0; border-radius:50%; color:var(--green); background:var(--wash)
+}
+[data-edit-task]::before { content:"✎"; font:21px Georgia,serif }
+#today [data-edit-task]:hover { background:var(--mint) }
+#overdue { border-radius:12px; background:var(--peach); padding:10px 14px; margin:8px 0 }
+#overdue summary { color:var(--amber); font-weight:600 }
+#overdue time { display:block; color:var(--amber); font-size:12px }
+#agenda ul,#overdue ul { list-style:none; padding:0; margin:8px 0 }
+#agenda li,#overdue li { padding-block:6px; overflow-wrap:anywhere }
+#agenda li[data-kind=bullet] { padding-block:12px }
+.schedule-actions,.date-choices,.calendar-tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; font-size:14px }
+#today .schedule-actions a { margin:0 }
+.schedule-actions button,.calendar-tools button,.date-choices button,#ideas li button,#edit-close {
+  color:var(--green); background:var(--mint); padding:7px 12px; min-height:34px; font-size:14px
+}
+.date-choices { gap:6px; margin-top:8px }
+.due-field { margin-top:12px }
+.due-field input { min-width:0; width:100%; box-sizing:border-box }
+.calendar-tools { color:var(--dim); margin:10px 0; border-top:1px solid var(--line); padding-top:6px }
+.calendar-tools button { background:transparent; padding-inline:0 }
+#calendar-status { font-size:13px }
+.appointment { display:flex; gap:4px 14px; flex-wrap:wrap; background:var(--sky); color:var(--blue); padding:9px 12px; margin-top:8px; border-radius:10px }
+.appointment time { font-weight:600 }
+.appointment :is(a,span) { flex:1 1 140px; min-width:0 }
+#week .appointment a { color:inherit; margin:0 }
+#week .appointment a:hover,.calendar-tools button:hover { text-decoration:underline }
+#edit-task { width:min(440px,94vw); color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:20px; padding:22px }
+#edit-task::backdrop { background:#0f25265e }
+#edit-task h2 { margin:0 }
+#edit-close { border-radius:50%; font-size:20px; line-height:1 }
+#ideas li { display:grid; grid-template-columns:1fr auto; gap:6px 12px; align-items:center }
+#ideas li small { grid-column:1/-1; color:var(--dim) }
+#ideas li small:empty { display:none }

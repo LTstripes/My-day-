@@ -122,7 +122,7 @@ test('a new day or login folds the completed list, and a day without tasks has n
   assert.equal(state.patches, 0);
 });
 
-test('yesterday shows only open dated rows, follows local midnight and clears on source change and revocation', async t => {
+test('overdue shows all open dated rows, follows local midnight and clears on source change and revocation', async t => {
   const {open, state} = await fixture(browser, t, {timezoneId:'Europe/Moscow', viewport:{width:360,height:800}});
   const {tasks} = addSources(state);
   tasks.text = ['# Список','- [ ] Без даты','## Сегодня','- [ ] Каждый день',
@@ -134,14 +134,15 @@ test('yesterday shows only open dated rows, follows local midnight and clears on
   await firstFile(page, true);
   const selectTasks = pickerFor(page,'To Do now.md');
   await pick(page,'day-tasks',selectTasks);
-  const yesterday = page.locator('#today-yesterday'), summary = yesterday.locator('summary');
-  await summary.filter({hasText:'Осталось со вчера · 1'}).waitFor();
+  const yesterday = page.locator('#overdue'), summary = yesterday.locator('summary');
+  await summary.filter({hasText:'Просрочено · 1'}).waitFor();
   assert.equal(await yesterday.evaluate(node => node.open), false);
   const requestsBefore = state.calls.length;
   await summary.press('Space');
   await yesterday.getByText('Из среды', {exact:true}).waitFor();
-  assert.deepEqual(await yesterday.locator('li').allTextContents(), ['Из среды']);
-  assert.equal(await yesterday.getByRole('checkbox').count(), 0);
+  assert.deepEqual(await yesterday.locator('li').allTextContents(), ['30.12.2026Из среды']);
+  assert.equal(await yesterday.getByRole('checkbox').count(), 1);
+  assert.equal(await yesterday.getByRole('checkbox').isDisabled(), true);
   assert.equal(state.calls.length, requestsBefore);
 
   await page.clock.fastForward(121000);
@@ -150,7 +151,7 @@ test('yesterday shows only open dated rows, follows local midnight and clears on
   assert.equal(await yesterday.locator('li').count(), 0);
   await summary.press('Enter');
   await yesterday.getByText('Из четверга', {exact:true}).waitFor();
-  assert.deepEqual(await yesterday.locator('li').allTextContents(), ['Из четверга']);
+  assert.deepEqual(await yesterday.locator('li').allTextContents(), ['31.12.2026Из четверга', '30.12.2026Из среды']);
   assert.equal(state.calls.length, requestsBefore);
   state.files.set('undated', {name:'To Do now.md', text:'## Сегодня\n- [ ] Другое дело',version:1});
   await pick(page,'undated',selectTasks);

@@ -1,10 +1,25 @@
-import {taskPlaces} from './today.js?v=0.15.0';
+import {taskPlaces} from './today.js?v=0.34.0';
+
+export function quickDates(container, input) {
+  for (const button of container.querySelectorAll('[data-when]')) {
+    button.onclick = () => {
+      const date = new Date();
+      const offset = button.dataset.when === 'tomorrow' ? 1 :
+        button.dataset.when === 'weekend' && date.getDay() !== 0 ? 6 - date.getDay() : 0;
+      date.setDate(date.getDate() + offset);
+      input.value = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+      input.dispatchEvent(new Event('input'));
+    };
+  }
+}
 
 export function initTaskEntry({edit, discard, submit, changed}) {
   const byId = id => document.getElementById(id);
   const entry = byId('task-entry'), summary = entry.querySelector('summary');
   const form = byId('task-add-form'), text = byId('task-text'), select = byId('task-place');
   const button = byId('task-add'), clear = byId('task-discard'), hint = byId('task-status');
+  const due = byId('task-due');
+  quickDates(form, due);
   let key = '', shownId = '', placesError = '', notice = '', isError = false;
   let hadDraft = false, previousAccess, previousDate;
 
@@ -15,7 +30,7 @@ export function initTaskEntry({edit, discard, submit, changed}) {
     hint.classList.toggle('error', error);
     if (value) entry.open = true;
   }
-  text.oninput = () => { message(); edit(text.value); };
+  text.oninput = due.oninput = () => { message(); edit(text.value, due.value); };
   select.onchange = changed;
   clear.onclick = discard;
   form.onsubmit = event => {
@@ -28,6 +43,8 @@ export function initTaskEntry({edit, discard, submit, changed}) {
     if (summary.textContent !== title) summary.textContent = title;
     const fileId = draft?.fileId ?? source?.fileId ?? '';
     const access = source?.canEdit;
+    if (fileId !== shownId || (hadDraft && !draft)) due.value = '';
+    if (draft && (draft.due || '') !== due.value) due.value = draft.due || '';
     if (fileId !== shownId) {
       message();
       entry.open = Boolean(draft);
@@ -64,9 +81,12 @@ export function initTaskEntry({edit, discard, submit, changed}) {
     const pending = Boolean(draft?.version);
     text.readOnly = Boolean(draft?.op);
     text.disabled = locked || (!source && !draft);
+    due.disabled = locked || Boolean(draft?.op) || (!source && !draft);
+    for (const button of form.querySelectorAll('[data-when]')) button.disabled = due.disabled;
     select.disabled = locked || pending;
+    byId('task-place-field').hidden = Boolean(due.value) || !select.querySelector('option[value=""]');
     button.disabled = !canSend || source?.fileId !== draft?.fileId || !source || !draft?.text.trim() ||
-      (!pending && (!source.canEdit || !select.value || Boolean(placesError)));
+      (!pending && (!source.canEdit || (!due.value && !select.value) || Boolean(placesError)));
     button.textContent = pending ? (source?.canEdit ? 'Проверить и повторить' : 'Проверить отправку') : 'Добавить дело';
     clear.hidden = !draft;
     clear.disabled = locked;
@@ -86,7 +106,12 @@ export function initTaskEntry({edit, discard, submit, changed}) {
     target.focus({preventScroll:true});
     entry.scrollIntoView({block:'center'});
   }
-  return {update, message, focusDraft};
+  function schedule(date) {
+    due.value = date;
+    due.dispatchEvent(new Event('input'));
+    focusDraft();
+  }
+  return {update, message, focusDraft, schedule};
 }
 
 export function initThoughtTransfer({sourceFor, blocked, move, focusDraft}) {

@@ -1,10 +1,11 @@
 import {TASKS} from './core.js?v=0.14.0';
 import {snapshot} from './drive.js?v=0.15.0';
 import {conditionalWrite, selectionError} from './conditional-write.js?v=0.16.0';
-import {insertTask, taskDelivery, todayTasks} from './today.js?v=0.32.0';
+import {insertTask, taskDelivery, todayTasks, datedTasks, reviseTask} from './today.js?v=0.34.0';
 
-function checkboxContent({content, line, date, version}, current, reopen) {
-  const {items} = todayTasks(content, date);
+function checkboxContent({content, line, date, version, scheduled}, current, reopen) {
+  const rows = value => scheduled ? datedTasks(value).get(date) ?? [] : todayTasks(value, date).items;
+  const items = rows(content);
   const item = items.find(entry => entry.lineIndex === line);
   if (item?.kind !== (reopen ? 'done' : 'open')) {
     throw selectionError(current, reopen ? 'Выбери выполненное дело в списке.' : 'Выбери открытый флажок в списке дел.');
@@ -25,7 +26,7 @@ function checkboxContent({content, line, date, version}, current, reopen) {
   const replace = value => content.slice(0, offset) + value + content.slice(offset + 1);
   const next = replace(reopen ? ' ' : 'x');
   // Reject a checkbox-shaped prefix inside an HTML comment ending on the same line.
-  const marked = todayTasks(next, date).items.find(entry => entry.lineIndex === line);
+  const marked = rows(next).find(entry => entry.lineIndex === line);
   if (marked?.kind !== (reopen ? 'open' : 'done') || marked.text !== item.text) {
     throw selectionError(current, unsupported);
   }
@@ -44,9 +45,11 @@ function changedSelection(current) {
   return error;
 }
 
-async function changeCheckbox(selection, request, reopen) {
+async function changeRow(selection, request, reopen, edit) {
   const current = await readList(selection.fileId, request);
-  const next = checkboxContent(selection, current, reopen);
+  if (edit && (current.content !== selection.content || current.meta.version !== selection.version)) throw changedSelection(current);
+  const next = edit ? {content: reviseTask(selection, edit.text, edit.due)} : checkboxContent(selection, current, reopen);
+  if (edit && next.content === current.content) return {verified: current, already: true};
   if (next.already) return {verified: current, already: true};
   const {verified, changed} = await conditionalWrite(current, next.content, request, () => readList(selection.fileId, request));
   if (changed) {
@@ -60,11 +63,15 @@ async function changeCheckbox(selection, request, reopen) {
 }
 
 export function completeTask(selection, request) {
-  return changeCheckbox(selection, request, false);
+  return changeRow(selection, request, false);
 }
 
 export function reopenTask(selection, request) {
-  return changeCheckbox(selection, request, true);
+  return changeRow(selection, request, true);
+}
+
+export function updateTask(selection, request, edit) {
+  return changeRow(selection, request, false, edit);
 }
 
 function isTaskDelivered(file, draft) {

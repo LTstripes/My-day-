@@ -1,3 +1,4 @@
+import {validDate} from './today.js?v=0.34.0';
 import {INBOX, NOW, supportedNote, TASKS, TEST_FILE} from './core.js?v=0.14.0';
 
 export const DEVICE_KEY = 'my-day-device-v1';
@@ -31,6 +32,10 @@ export function readDraft(value, legacy = false) {
 function readTaskDraft(value) {
   const draft = readDraft(value);
   if (!draft || draft.text.length > 300 || /[\r\n]/.test(draft.text)) return null;
+  if (value.due != null) {
+    if (!validDate(value.due)) return null;
+    draft.due = value.due;
+  }
   if (value.version != null) {
     if (!draft.op || typeof value.version !== 'string' || !/^\d+$/.test(value.version) ||
         typeof value.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.date) ||

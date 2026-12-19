@@ -1,15 +1,15 @@
-import {initDashboard} from './dashboard.js?v=0.32.0';
+import {initDashboard} from './dashboard.js?v=0.34.0';
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.14.0';
-import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.31.0';
+import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.34.0';
 import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.18.1';
 import {initReturnLink} from './return-link.js?v=0.20.0';
 import {initNoteReader} from './note-reader.js?v=0.28.0';
 import {saveAttention, saveView} from './save-view.js?v=0.18.0';
 import {attentionDate, initAttention} from './attention.js?v=0.31.0';
-import {addTask, completeTask, reopenTask} from './complete-task.js?v=0.32.0';
-import {firstPlanAction, insertTask} from './today.js?v=0.32.0';
-import {clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.32.0';
-import {initTaskEntry, initThoughtTransfer} from './task-entry.js?v=0.30.0';
+import {addTask, completeTask, reopenTask, updateTask} from './complete-task.js?v=0.34.0';
+import {firstPlanAction, insertTask, noteList} from './today.js?v=0.34.0';
+import {initSchedule, clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.34.0';
+import {initTaskEntry, initThoughtTransfer} from './task-entry.js?v=0.34.0';
 import {initNoteSearch} from './search-view.js?v=0.26.0';
 import {buildHandoffHistory} from './handoff.js?v=0.30.0';
 import {initReceipts, markRecord} from './receipts.js?v=0.30.0';
@@ -41,6 +41,17 @@ let resuming = false;
 const dashboard = initDashboard({
   pick: section => chooseFile(section === 'ideas' ? 'To Do then.md' : undefined, section),
   open: openContextReader,
+  planIdea: async (note, idea, feedback) => {
+    const reason = taskDraftBlocker(taskSource());
+    if (reason) { feedback(reason); return; }
+    const source = {fileId:note.id, name:note.name, kind:'idea', text:idea};
+    const selected = () => device.notes?.some(row => row.id === note.id && row.section === 'ideas');
+    const text = idea.length > 300 ? idea.slice(0, 299).trim() + '…' : idea;
+    if (await copyToTaskDraft(source, text, selected, feedback)) {
+      taskEntry.message('Идея в черновике. Проверь текст и выбери дату. Исходная идея останется в To Do then.');
+      openTaskDraft();
+    }
+  },
   detach: id => {
     const previous = device;
     device = {...device, notes: device.notes.map(note => note.id === id ? {id, name: note.name} : note)};
@@ -60,6 +71,15 @@ let readerAttempt = null;
 const deniedFileReads = new Set();
 let readOnlyCaptureId = null;
 const taskEntry = initTaskEntry({edit: editTaskDraft, discard: discardTaskDraft, submit: submitTask, changed: controls});
+const schedule = initSchedule(CLIENT, date => {
+  if (device.taskDraft) {
+    taskEntry.message('Сначала закончи текущий черновик. Его дата сохранена.');
+    openTaskDraft();
+    return;
+  }
+  if (document.body.dataset.view !== 'full') dashboard.navigate('#today');
+  taskEntry.schedule(date);
+});
 const receipts = initReceipts(readReceipt);
 const thoughtTransfer = initThoughtTransfer({
   sourceFor: button => {
@@ -350,12 +370,13 @@ async function copyToTaskDraft(source, text, selected, feedback) {
   const current = session;
   const fileId = taskSource()?.fileId;
   if (!current || !fileId || taskDraftBlocker(taskSource())) return;
-  const answer = source.kind === 'answer';
+  const answer = source.kind === 'answer', idea = source.kind === 'idea';
   const stillSelected = () => current === session && Date.now() < current.until && !storageFault &&
     navigator.onLine && !networkChanged && selected() && !device.taskDraft &&
-    device.noteNames[source.fileId] === source.name && preferredFile(device, TASKS) === fileId;
+    (idea ? device.notes?.some(note => note.id === source.fileId && note.name === source.name && note.section === 'ideas')
+      : device.noteNames[source.fileId] === source.name) && preferredFile(device, TASKS) === fileId;
   const saved = await run(async () => {
-    feedback(answer ? 'Сверяем ответ и список дел с Drive…' : 'Сверяем мысль и список дел с Drive…');
+    feedback(idea ? 'Сверяем идею со списком…' : answer ? 'Сверяем ответ и список дел с Drive…' : 'Сверяем мысль и список дел с Drive…');
     const read = sessionRequest(current);
     const checked = (id, promise) => promise.catch(error => {
       if (current === session && error.access) applyReadError(id, error, true);
@@ -368,7 +389,14 @@ async function copyToTaskDraft(source, text, selected, feedback) {
       ]);
       if (!stillSelected()) { feedback('Источник изменился. Выбери текст снова.'); return; }
       let matches;
-      if (source.kind === 'receipt') matches = recordDelivery(inbox.content, source) === 'delivered';
+      if (idea) {
+        matches = noteList(inbox.content).some(group => group.items.some(row => row.text === source.text && row.kind !== 'done'));
+        if (!matches) { feedback('Идея изменилась. Обнови обзор.'); return; }
+        if (noteList(tasks.content).some(group => group.items.some(row => row.text === text))) {
+          feedback('Такое дело уже есть в To Do now. Сверь список перед добавлением.');
+          return;
+        }
+      } else if (source.kind === 'receipt') matches = recordDelivery(inbox.content, source) === 'delivered';
       else {
         const record = buildHandoffHistory(inbox.meta.id, inbox.meta.name, inbox.content).records.find(item => item.op === source.op);
         matches = (answer ? savedAnswerText(readableNote(inbox.content), record) : record?.thoughtText) === source.text;
@@ -455,7 +483,7 @@ function returnToHandoff() {
   checkOnReturn();
 }
 function checkOnReturn() {
-  if (document.hidden || busy || awaitingLogin || pickerWindow || resuming || storageFault ||
+  if (document.hidden || $('edit-task').open || busy || awaitingLogin || pickerWindow || resuming || storageFault ||
       !session || !navigator.onLine || Date.now() >= session.until) return;
   const check = returnCheck?.phase === 'due' && handoffAvailable() ? returnCheck : null;
   if (overviewDue) {
@@ -831,6 +859,7 @@ function controls() {
   receipts.enable(connected && !locked && navigator.onLine);
   const canSendTask = connected && !locked && !storageFault && navigator.onLine;
   setTaskActionsEnabled(canSendTask);
+  schedule.controls(connected && !locked && navigator.onLine && Boolean(client));
   const taskFile = taskSource();
   taskEntry.update(taskFile, device.taskDraft, editingLocked, canSendTask);
   $('today-new-task').hidden = Boolean(device.taskDraft);
@@ -889,6 +918,7 @@ function controls() {
 }
 
 function endSession() {
+  schedule.reset();
   startRoute = null;
   receipts.remove();
   if (pickerWindow) { pickerWindow.setVisible(false); pickerWindow = null; }
@@ -1599,6 +1629,7 @@ for (const button of document.querySelectorAll('[data-day-pick]')) {
   button.onclick = () => chooseFile(button.dataset.dayPick);
 }
 async function refreshOverview(check = null) {
+  schedule.refresh();
   const current = session;
   overviewDue = false;
   if (check) check.phase = 'ready';
@@ -1630,12 +1661,12 @@ async function refreshOverview(check = null) {
 $('today-refresh').onclick = () => run(() => refreshOverview(
   returnCheck?.phase === 'due' && returnCheck.fileId === device.activeId ? returnCheck : null
 ), 'overview');
-function editTaskDraft(text) {
+function editTaskDraft(text, due) {
   const source = taskSource();
   const previous = device.taskDraft;
   const fileId = previous?.fileId ?? source?.fileId;
   if (!fileId || previous?.op) return;
-  if (text) device.taskDraft = {fileId, text, op: null};
+  if (text) device.taskDraft = {fileId, text, op: null, ...(due && {due})};
   else delete device.taskDraft;
   persist();
   controls();
@@ -1667,7 +1698,7 @@ function submitTask(place) {
   run(async () => {
     const current = session;
     const draft = previous.version ? previous : {...previous, op: previous.op ?? crypto.randomUUID(),
-      text: previous.text.trim(), version: source.version, date: source.date, place};
+      text: previous.text.trim(), version: source.version, date: source.date, place: previous.due ? 'dated' : place};
     if (!previous.version) {
       try { insertTask(source.content, draft); }
       catch (error) { taskEntry.message(errorMessage(error), true); return; }
@@ -1681,7 +1712,7 @@ function submitTask(place) {
       if (!selected()) throw new Error('Источник дела изменился. Сверь черновик с актуальным списком.');
       if (options?.method === 'PUT') {
         updateDayDate();
-        if (draft.date !== $('today-date').dateTime) {
+        if (!draft.due && draft.date !== $('today-date').dateTime) {
           const error = new Error('Наступил новый день. Сверь список и заново подтверди добавление.');
           error.reselect = true;
           throw error;
@@ -1704,14 +1735,14 @@ function submitTask(place) {
       receipts.confirm('task', verified, draft, true);
       const message = already ? 'Дело уже есть в Drive. Повтор подтверждён без дубля.' :
         'Дело добавлено и подтверждено чтением из Drive.';
-      taskEntry.message(message);
+      taskEntry.message(draft.due ? message + ' Дата — ' + draft.due.split('-').reverse().join('.') + '.' : message);
       if (!verified.meta.capabilities?.canEdit) status(message);
     } catch (error) {
       if (!selected()) return;
       if (error.current) displayTaskList(error.current);
       let message = errorMessage(error);
       if (error.reselect) {
-        device.taskDraft = {fileId: draft.fileId, text: draft.text, op: draft.op};
+        device.taskDraft = {fileId: draft.fileId, text: draft.text, op: draft.op, ...(draft.due && {due:draft.due})};
         if (!persist()) device.taskDraft = draft;
         if (previous.version) message += ' Предыдущая отправка могла пройти. Открой список в Drive и сверь текст перед новым добавлением.';
       } else if (error.uncertain) {
@@ -1722,12 +1753,12 @@ function submitTask(place) {
     }
   }, 'add-task');
 }
-onTaskCompletion((target, reopen) => run(async () => {
+onTaskCompletion((target, reopen, edit) => run(async () => {
   const current = session;
   const {fileId, date} = target;
   updateDayDate();
   const stillSelected = () => current === session && preferredFile(device, TASKS) === fileId &&
-    $('today-date').dateTime === date && !storageFault;
+    $('today-date').dateTime === (target.shownDay ?? date) && !storageFault;
   if (!current || !stillSelected() || !navigator.onLine) return;
   const readOrWrite = sessionRequest(current);
   const guardedRequest = (url, options) => {
@@ -1738,11 +1769,12 @@ onTaskCompletion((target, reopen) => run(async () => {
 
   status('Сверяем дело с актуальной версией в Drive…');
   try {
-    const change = reopen ? reopenTask : completeTask;
-    const {verified, already} = await change(target, guardedRequest);
+    const change = edit ? updateTask : reopen ? reopenTask : completeTask;
+    const {verified, already} = await change(target, guardedRequest, edit);
     if (!stillSelected()) return;
     displayTaskList(verified);
-    if (reopen) status(already ? 'Drive подтвердил, что дело уже открыто.' : 'Дело снова открыто. Возврат подтверждён чтением из Drive.');
+    if (edit) status(edit.due ? 'Дело запланировано на ' + edit.due.split('-').reverse().join('.') + '.' : 'Изменения подтверждены в Drive.');
+    else if (reopen) status(already ? 'Drive подтвердил, что дело уже открыто.' : 'Дело снова открыто. Возврат подтверждён чтением из Drive.');
     else status(already ? 'Drive подтвердил, что дело уже выполнено.' : 'Дело выполнено. Отметка подтверждена чтением из Drive.');
     return true;
   } catch (error) {
@@ -1751,7 +1783,8 @@ onTaskCompletion((target, reopen) => run(async () => {
       displayTaskList(error.current);
       status(errorMessage(error), true);
     } else {
-      applyReadError(fileId, error, true);
+      if (edit && !error.httpStatus && !error.access && !error.uncertain) status(errorMessage(error), true);
+      else applyReadError(fileId, error, true);
     }
   }
 }, 'complete-task'));
@@ -1974,7 +2007,7 @@ document.addEventListener('visibilitychange', () => {
 setInterval(() => {
   if (document.hidden || document.body.dataset.view !== 'today' || $('today-refresh').disabled ||
       document.activeElement?.matches('input, textarea, select, [contenteditable]') ||
-      $('today-tools').open || returnCheck || !device.notes?.some(note => note.section === 'review')) return;
+      $('today-tools').open || $('edit-task').open || returnCheck || !device.notes?.some(note => note.section === 'review')) return;
   run(() => refreshOverview(), 'overview');
 }, 10 * 60 * 1000);
 window.addEventListener('blur', leaveHandoff);
@@ -1992,6 +2025,7 @@ window.addEventListener('pagehide', event => {
   } catch { /* Browser storage may have been disabled since connection. */ }
 });
 window.addEventListener('offline', () => {
+  schedule.reset('Нет сети. Подключи календарь после восстановления связи.');
   networkChanged = true;
   for (const id of dayIds().filter(Boolean)) dayFileFailed(id, new TypeError(), 'Нет сети. После подключения обнови обзор.');
   clearPlans('Нет сети. После подключения обнови план или обзор.', true);

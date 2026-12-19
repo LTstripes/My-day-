@@ -1,0 +1,132 @@
+// Independent from the Drive session. Only the displayed week is held in memory.
+const scope = 'https://www.googleapis.com/auth/calendar.events.owned.readonly';
+const endpoint = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+const time = new Intl.DateTimeFormat('ru-RU', {hour:'2-digit', minute:'2-digit'});
+
+function midnight(iso, offset = 0) {
+  const date = new Date(iso + 'T00:00:00');
+  date.setDate(date.getDate() + offset);
+  return date;
+}
+
+export function eventRows(events, iso) {
+  const start = midnight(iso), end = midnight(iso, 1);
+  const rows = [];
+  for (const event of events) {
+    if (event.status === 'cancelled') continue;
+    const allDay = Boolean(event.start?.date);
+    const from = allDay ? midnight(event.start.date) : new Date(event.start?.dateTime);
+    const until = allDay ? midnight(event.end?.date) : new Date(event.end?.dateTime);
+    if (!(from < end && until > start && until > from)) continue;
+    const label = allDay ? 'Весь день' : (from < start ? '00:00' : time.format(from)) +
+      ' – ' + (until >= end ? '24:00' : time.format(until));
+    rows.push({label, title:event.summary || 'Занято', link:event.htmlLink, allDay, from});
+  }
+  return rows.sort((a,b) => b.allDay - a.allDay || a.from - b.from);
+}
+
+export function initCalendar(clientId, render) {
+  const connect = document.getElementById('calendar-connect');
+  const off = document.getElementById('calendar-off');
+  const state = document.getElementById('calendar-status');
+  let token, expiry, attempt, pending, week = '', enabled = false;
+
+  function controls(available) {
+    enabled = available;
+    connect.disabled = !enabled || Boolean(attempt || pending);
+    connect.textContent = attempt ? 'Ожидаем Google…' : pending ? 'Читаю события…' :
+      token ? 'Обновить календарь' : 'Подключить Google Календарь';
+    off.hidden = !token && !attempt;
+  }
+
+  function reset(message = 'Только чтение · на время сеанса') {
+    clearTimeout(expiry);
+    token = attempt = null;
+    pending?.abort();
+    pending = null;
+    state.textContent = message;
+    render([]);
+    controls(enabled);
+  }
+
+  async function refresh() {
+    if (!token || !week) return;
+    pending?.abort();
+    const controller = pending = new AbortController();
+    controls(enabled);
+    state.textContent = '';
+    const query = new URLSearchParams({
+      timeMin:midnight(week).toISOString(), timeMax:midnight(week, 7).toISOString(),
+      singleEvents:'true', orderBy:'startTime', maxResults:'250',
+      fields:'nextPageToken,items(summary,start,end,status,htmlLink)'
+    });
+    try {
+      const events = [];
+      do {
+        const response = await fetch(endpoint + '?' + query, {
+          headers:{Authorization:'Bearer ' + token}, cache:'no-store', redirect:'error',
+          signal:AbortSignal.any([controller.signal, AbortSignal.timeout(18000)])
+        });
+        if (controller !== pending) return;
+        if (response.status === 401 || response.status === 403) {
+          reset(response.status === 403 ? 'Google не разрешил чтение календаря. Проверь доступ и Calendar API.' :
+            'Сеанс календаря завершён. Подключи его снова.');
+          return;
+        }
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (controller !== pending) return;
+        events.push(...(data.items ?? []));
+        if (!data.nextPageToken) break;
+        query.set('pageToken', data.nextPageToken);
+      } while (true);
+      render(events);
+      state.textContent = 'Основной календарь · ' + time.format(new Date());
+    } catch {
+      if (controller !== pending) return;
+      render([]);
+      state.textContent = 'Не удалось прочитать события. Повтори обновление.';
+    } finally {
+      if (controller === pending) {
+        pending = null;
+        controls(enabled);
+      }
+    }
+  }
+
+  connect.onclick = () => {
+    if (!enabled || attempt || pending) return;
+    if (token) return refresh();
+    const request = attempt = {};
+    controls(enabled);
+    const failed = () => {
+      if (request === attempt) reset('Календарь не подключён. Дела доступны как обычно.');
+    };
+    try {
+      const oauth = google.accounts.oauth2;
+      const auth = oauth.initTokenClient({
+        client_id: clientId, scope, include_granted_scopes:false, error_callback:failed,
+        callback: response => {
+          if (request !== attempt) return;
+          const seconds = Number(response.expires_in);
+          if (response.error || !response.access_token || !oauth.hasGrantedAllScopes(response, scope) ||
+              !Number.isFinite(seconds) || seconds <= 30) return failed();
+          attempt = null;
+          token = response.access_token;
+          expiry = setTimeout(() => reset('Подключи календарь снова.'), (seconds - 30) * 1000);
+          refresh();
+        }
+      });
+      auth.requestAccessToken({prompt:'select_account'});
+    } catch { failed(); }
+  };
+  off.onclick = () => reset();
+  return {
+    controls, reset, refresh,
+    setWeek(iso) {
+      if (week === iso) return;
+      week = iso;
+      if (token) refresh();
+    }
+  };
+}

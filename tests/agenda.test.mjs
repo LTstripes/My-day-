@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import {after, before, test} from 'node:test';
+import {chromium} from 'playwright-core';
+import {fixture, firstFile, saved, clickInMenu} from './browser.mjs';
+import {eventRows} from '../web/calendar.js';
+import {insertTask, reviseTask, taskDelivery, todayTasks} from '../web/today.js';
+
+let browser;
+before(async () => { browser = await chromium.launch(); });
+after(async () => { await browser?.close(); });
+
+test('a move preserves unrelated Markdown and the operation, including when a retry lands on another date', () => {
+  const draft = {op:'01234567-0123-0123-0123-123456789abc', text:'Музей', due:'2026-12-19', date:'2026-12-18'};
+  const original = '\uFEFF# To Do now\r\n- Оставить\r\n## Завтра, 2026-12-19\r\n## 2026-12-20\r\n';
+  const content = insertTask(original, draft);
+  const line = todayTasks(content, draft.due).items.find(row => row.text === draft.text).lineIndex;
+  const target = {content, line, date:draft.due, scheduled:true};
+  const moved = reviseTask(target, draft.text, '2026-12-20');
+  assert.equal(moved, original + '<!-- my-day:task:' + draft.op + ' -->\r\n- [ ] Музей\r\n');
+  assert.equal(taskDelivery(moved, draft), 'conflict');
+  assert.equal(taskDelivery(moved, {...draft, due:'2026-12-20'}), 'delivered');
+  const nested = content.replace('Музей', 'Музей\r\n  - [ ] Билеты');
+  assert.throws(() => reviseTask({...target, content:nested}, 'Кино', '2026-12-20'), /вложенным/);
+  assert.throws(() => insertTask(original + '## 2026-12-19', draft), /несколько разделов/);
+});
+
+test('calendar uses local days, excludes cancelled events and the exclusive end date', () => {
+  const events = [
+    {summary:'Матч',start:{dateTime:'2026-12-19T23:30:00'},end:{dateTime:'2026-12-20T01:00:00'}},
+    {summary:'Выходной',start:{date:'2026-12-19'},end:{date:'2026-12-20'}}
+  ];
+  events.push({...events[1],status:'cancelled'});
+  assert.deepEqual(eventRows(events,'2026-12-19').map(row => row.label), ['Весь день','23:30 – 24:00']);
+  assert.deepEqual(eventRows(events,'2026-12-20').map(row => row.label), ['00:00 – 01:00']);
+});
+
+async function setup(t) {
+  const {ctx, state, open} = await fixture(browser,t);
+  await ctx.clock.setFixedTime(new Date('2026-12-19T12:00:00'));
+  const page = await open({tabs:true});
+  page.setDefaultTimeout(7000);
+  await firstFile(page,true);
+  const go = async hash => {
+    await page.locator('#page-menu a[href="#' + hash + '"]').last().click();
+    await page.waitForFunction(key => document.body.dataset.view === key,hash);
+  };
+  const pick = async (selector,id,name,text) => {
+    state.files.set(id,{name,text,version:1});
+    await page.evaluate(x => pickTest.id = x,id);
+    await clickInMenu(page.locator(selector));
+    await page.locator('#reader-pick:enabled').waitFor({state:'attached'});
+    return state.files.get(id);
+  };
+  await go('today');
+  const tasks = await pick('[data-day-pick="To Do now.md"]','fixture-c','To Do now.md',
+    '- Книга\n## 2026-12-17\n- [ ] Разобрать почту\n## 2026-12-20\n- [ ] Поездка\n');
+  return {page, ctx, go, pick, tasks};
+}
+
+test('idea becomes a dated draft and can be completed on the week without altering its source', async t => {
+  const {page, go, pick, tasks} = await setup(t);
+  await go('ideas');
+  const ideas = await pick('[data-section=ideas]','fixture-d','To Do then.md','- Музей');
+  await page.locator('#ideas li button').click();
+  await page.locator('#task-add-form [data-when=tomorrow]').click();
+  assert.equal((await saved(page)).taskDraft.due,'2026-12-20');
+  await page.locator('#task-add').click();
+  await page.locator('#task-status').filter({hasText:'20.12.2026'}).waitFor();
+  assert.equal(ideas.text,'- Музей');
+  await go('week');
+  await page.locator('#agenda li').filter({hasText:'Музей'}).getByRole('checkbox').click();
+  await page.locator('#agenda li').filter({hasText:'Музей'}).waitFor({state:'detached'});
+  assert.match(tasks.text, /- \[x\] Музей/);
+  await page.locator('#agenda-add').click();
+  assert.equal(await page.locator('#task-due').inputValue(),'2026-12-20');
+  await page.locator('#task-text').fill('Афиша');
+  assert.equal((await saved(page)).taskDraft.due,'2026-12-20');
+});
+
+test('edit overdue task, schedule plain bullet and refuse to overwrite an external edit', async t => {
+  const {page, tasks} = await setup(t);
+  await page.locator('#overdue summary').click();
+  await page.locator('#overdue [data-edit-task]').click();
+  await page.locator('#edit-text').fill('Письма');
+  await page.locator('#edit-task [data-when=tomorrow]').click();
+  await page.locator('#edit-save').click();
+  await page.locator('#edit-task').waitFor({state:'hidden'});
+  assert.match(tasks.text,/## 2026-12-20\n- \[ \] Поездка\n- \[ \] Письма/);
+  await page.locator('[data-kind=bullet] [data-edit-task]').click();
+  await page.locator('#edit-date').fill('2027-01-05');
+  await page.locator('#edit-save').click();
+  await page.locator('#edit-task').waitFor({state:'hidden'});
+  assert.match(tasks.text,/## 2027-01-05\n- \[ \] Книга/);
+  await page.locator('#agenda [data-edit-task]').first().click();
+  await page.locator('#edit-text').fill('Другая поездка');
+  tasks.version++;
+  const external = tasks.text += '- Внешняя правка\n';
+  await page.locator('#edit-save').click();
+  await page.locator('#edit-message').filter({hasText:'заново'}).waitFor();
+  assert.equal(tasks.text,external);
+  assert.equal(await page.locator('#edit-text').inputValue(),'Другая поездка');
+});
+
+test('calendar is optional, reads only the visible week and clears events on logout', async t => {
+  const {ctx,page,go} = await setup(t);
+  const calls = [];
+  await ctx.route('https://www.googleapis.com/calendar/v3/**', route => {
+    const req = route.request();
+    const headers = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET, OPTIONS'};
+    if (req.method() === 'OPTIONS') return route.fulfill({status:204,headers});
+    calls.push([req.method(), new URL(req.url()).pathname]);
+    return route.fulfill({headers,json:{items:[{summary:'Тренировка', start:{date:'2026-12-20'}, end:{date:'2026-12-21'}}]}});
+  });
+  await page.evaluate(() => gis.grant = false);
+  await page.locator('#calendar-connect').click();
+  await page.locator('#calendar-status').filter({hasText:'не подключён'}).waitFor();
+  assert.equal(calls.length,0);
+  await page.evaluate(() => gis.grant = true);
+  await page.locator('#calendar-connect').click();
+  await page.locator('.appointment').filter({hasText:'Тренировка'}).waitFor();
+  assert.deepEqual(calls,[['GET','/calendar/v3/calendars/primary/events']]);
+  assert.match(await page.locator('#event-add').getAttribute('href'), /20261220\/20261221/);
+  await page.locator('#next-week').click();
+  await page.locator('.appointment').waitFor({state:'detached'});
+  await page.locator('#prev-week').click();
+  await page.locator('.appointment').waitFor();
+  await go('connection');
+  await clickInMenu(page.locator('#disconnect'));
+  assert.equal(await page.locator('.appointment').count(),0);
+  assert.doesNotMatch(JSON.stringify(await saved(page)),/Тренировка|synthetic-browser-token/);
+});

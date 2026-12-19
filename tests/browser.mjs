@@ -7,7 +7,7 @@ export const releaseLabel = 'My Day · ' + JSON.parse(await readFile(new URL('..
 export const original = '\uFEFF# My Day test\r\n\r\nИсходная строка.\r\n';
 const key = 'AIza' + 'p'.repeat(35);
 const bearer = 'synthetic-browser-token';
-const paths = new Map(['index.html', 'web/app.js', 'web/dashboard.js', 'web/dashboard.css', 'web/note-reader.js', 'web/note-views.js', 'web/device.js', 'web/drive.js', 'web/core.js', 'web/day-view.js',
+const paths = new Map(['index.html', 'web/app.js', 'web/dashboard.js', 'web/calendar.js', 'web/dashboard.css', 'web/note-reader.js', 'web/note-views.js', 'web/device.js', 'web/drive.js', 'web/core.js', 'web/day-view.js',
   'web/today.js', 'web/task-entry.js', 'web/complete-task.js', 'web/search-match.js', 'web/search-view.js', 'web/handoff.js', 'web/reload.js', 'prototype/index.html',
   'web/receipts.js', 'web/return-link.js', 'web/save-view.js', 'web/conditional-write.js', 'web/note-properties.js', 'web/note-chart.js', 'web/attention.js', 'web/note-find.js']
   .map(path => [path, new URL('../' + path, import.meta.url)]));
