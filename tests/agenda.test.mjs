@@ -54,7 +54,7 @@ async function setup(t) {
   await go('today');
   const tasks = await pick('[data-day-pick="To Do now.md"]','fixture-c','To Do now.md',
     '- Книга\n## 2026-12-17\n- [ ] Разобрать почту\n## 2026-12-20\n- [ ] Поездка\n');
-  return {page, ctx, go, pick, tasks};
+  return {page, ctx, go, pick, tasks, state};
 }
 
 test('idea becomes a dated draft and can be completed on the week without altering its source', async t => {
@@ -150,4 +150,82 @@ test('radar displays a selected issue, skips unsafe links and clears on disconne
   await go('connection');
   await clickInMenu(page.locator('#disconnect'));
   assert.equal(await page.locator('#radar a').count(),0);
+});
+
+const sample = ['\uFEFF---','myday_view: list','---','# Радар релизов · 19.12.2026',
+  '## Уже вышло','- [Маяк](https://example.org/movie) · 18.12.2026 · Кино · По книге',
+  '## Скоро','- [Зима · 1 сезон](https://example.org/show) · 15.01.2027 · Сериал · Знакомый автор',
+  '', 'Моя запись.'].join('\r\n');
+
+test('radar marks survive refresh, suppress a reannounced title and allow restoration without changing other bytes', async t => {
+  const {page, go, pick, tasks} = await setup(t);
+  await go('projects');
+  const file = await pick('#radar-pick','fixture-radar','Releases_Radar.md',sample);
+  await page.getByText('Открыть подборку →').click();
+  const action = name => page.getByRole('button',{name}).click();
+  await action('Посмотрел · Маяк');
+  await page.locator('#radar-hidden summary').click();
+  await page.locator('#radar-hidden').getByText('Маяк · Посмотрел').waitFor();
+  assert.equal(file.text,sample.replace('- [Маяк]', '- [x] [Маяк]'));
+  await action('Вернуть · Маяк');
+  await page.locator('#radar a').filter({hasText:'Маяк'}).waitFor();
+  assert.equal(file.text,sample);
+  await action('Неинтересно · Маяк');
+  await action('Уже знаю · Зима');
+  await page.locator('#radar > summary').filter({hasText:'Все релизы скрыты'}).waitFor();
+  assert.equal(file.text,sample.replace('- [Маяк]', '- [-] [Маяк]').replace('- [Зима', '- [~] [Зима'));
+  assert.equal(await page.locator('#projects [data-cards]').getByText(/Маяк/).count(),0);
+  file.text += '\r\n- [Маяк](https://example.org/different) · 23.12.2026 · Кино · Повтор' +
+    '\r\n- [Зима · 2 сезон](https://example.org/show) · 15.02.2027 · Сериал · Новый сезон';
+  file.version++;
+  await page.reload();
+  await page.locator('#connect').click();
+  await page.locator('#radar summary').first().click();
+  await page.locator('#radar a').filter({hasText:'2 сезон'}).waitFor();
+  assert.equal(await page.locator('#radar a').count(),1);
+  assert.equal(await page.locator('#radar-hidden li').count(),2);
+  assert.equal(tasks.version,1);
+});
+
+test('radar refuses a concurrent update and honours read-only access', async t => {
+  const {page, go, pick, state} = await setup(t);
+  await go('projects');
+  const file = await pick('#radar-pick','fixture-radar','Releases_Radar.md',sample);
+  await page.getByText('Открыть подборку →').click();
+  state.beforeTaskWrite = current => {
+    current.text += '\r\nПравка из Obsidian';
+    current.version++;
+    current.canEdit = false;
+  };
+  await page.getByRole('button',{name:'Неинтересно · Маяк'}).click();
+  await page.locator('#radar-status').filter({hasText:'Радар изменился'}).waitFor();
+  assert.equal(file.text, sample + '\r\nПравка из Obsidian');
+  assert.equal(state.patches,0);
+  assert.equal(await page.locator('#radar button').count(),0);
+});
+
+test('a comment cannot redirect a radar mark to an unrelated line', async t => {
+  const {page, go, pick, state} = await setup(t);
+  await go('projects');
+  const tricky = sample.replace('- [Маяк]', '<!--\r\n- [Черновик] -->- [Маяк]');
+  const file = await pick('#radar-pick','fixture-radar','Releases_Radar.md',tricky);
+  await page.getByText('Открыть подборку →').click();
+  await page.getByRole('button',{name:'Посмотрел · Маяк'}).click();
+  await page.locator('#radar-status').filter({hasText:'разметку'}).waitFor();
+  assert.equal(file.text,tricky);
+  assert.equal(state.patches,0);
+});
+
+test('a lost response cannot duplicate a radar mark', async t => {
+  const {page, go, pick, state} = await setup(t);
+  await go('projects');
+  const file = await pick('#radar-pick','fixture-radar','Releases_Radar.md',sample);
+  await page.getByText('Открыть подборку →').click();
+  state.loseReply = true;
+  await page.getByRole('button',{name:'Посмотрел · Маяк'}).click();
+  await page.locator('#radar-status').filter({hasText:'подтвердить'}).waitFor();
+  await page.getByRole('button',{name:'Посмотрел · Маяк'}).click();
+  await page.locator('#radar-hidden summary').waitFor();
+  assert.equal(file.text,sample.replace('- [Маяк]', '- [x] [Маяк]'));
+  assert.equal(state.patches,1);
 });

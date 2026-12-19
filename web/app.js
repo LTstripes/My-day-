@@ -1,4 +1,5 @@
-import {initDashboard} from './dashboard.js?v=0.35.0';
+import {initDashboard} from './dashboard.js?v=0.36.0';
+import {markRelease, RADAR} from './radar.js?v=0.36.0';
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.14.0';
 import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.34.0';
 import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.18.1';
@@ -41,6 +42,7 @@ let resuming = false;
 const dashboard = initDashboard({
   pick: section => chooseFile(section === 'ideas' ? 'To Do then.md' : undefined, section),
   open: openContextReader,
+  onRelease: changeRelease,
   planIdea: async (note, idea, feedback) => {
     const reason = taskDraftBlocker(taskSource());
     if (reason) { feedback(reason); return; }
@@ -1442,7 +1444,34 @@ $('source-remove').onclick = () => {
   controls();
 };
 $('pick').onclick = () => chooseFile();
-$('radar-pick').onclick = () => chooseFile('Releases_Radar.md', 'projects');
+function changeRelease(target, mark) {
+  const current = session;
+  const selected = () => current && session === current && !storageFault &&
+    device.notes?.some(note => note.id === target.id && note.name === RADAR && note.section === 'projects');
+  if (!selected() || !navigator.onLine) return;
+  return run(async () => {
+    const send = sessionRequest(current);
+    const request = (url, options) => {
+      if (!selected() || networkChanged || !navigator.onLine) throw new Error('Источник или соединение изменились. Обнови обзор.');
+      return send(url, options);
+    };
+    const message = $('radar-status');
+    message.textContent = 'Сохраняю отметку…';
+    try {
+      const result = await markRelease(target, mark, request);
+      if (!selected() || networkChanged) return;
+      updateSources(result);
+      message.textContent = mark ? 'Скрыто. Вернуть можно в списке «Скрытые».' : 'Релиз снова в подборке.';
+    } catch (error) {
+      if (!selected()) return;
+      if (error.current) updateSources(error.current);
+      if (error.access) applyReadError(target.id, error, true);
+      else if (!networkChanged) message.textContent = error.uncertain ?
+        'Не удалось подтвердить отметку. Обнови обзор, чтобы сверить её с Drive.' : errorMessage(error);
+    }
+  }, 'release');
+}
+$('radar-pick').onclick = () => chooseFile(RADAR, 'projects');
 $('reader-pick').onclick = () => chooseFile(undefined, 'reader');
 $('reader-select').onchange = () => {
   const id = $('reader-select').value;

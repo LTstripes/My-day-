@@ -1,0 +1,67 @@
+import {contentLines} from './today.js?v=0.34.0';
+import {markdownSnapshot} from './drive.js?v=0.15.0';
+import {conditionalWrite, selectionError} from './conditional-write.js?v=0.16.0';
+
+export const RADAR = 'Releases_Radar.md';
+export const marks = new Map([['x', 'Посмотрел'], ['-', 'Неинтересно'], ['~', 'Уже знаю']]);
+
+// Keep the original Markdown row, including its link and season, as the history.
+export function parseRadar(content) {
+  const rows = [];
+  let group, issue = '';
+  for (const {text, literal, lineIndex} of contentLines(content)) {
+    if (literal) continue;
+    if (text.startsWith('#')) {
+      issue ||= /^# Радар релизов · (\d\d\.\d\d\.\d{4})\s*$/.exec(text)?.[1] ?? '';
+      group = /^## (Уже вышло|Скоро)\s*$/.exec(text)?.[1];
+      continue;
+    }
+    if (!group) continue;
+    const match = /^- (?:\[([xX~-])\] )?\[([^\]]+)\]\((https:\/\/[^\s)]+)\) · (\d\d\.\d\d\.\d{4}) · (.+?) · (.+)$/u.exec(text);
+    if (!match) continue;
+    const [, mark = '', title, link, date, type, reason] = match;
+    if (!URL.canParse(link)) continue;
+    rows.push({group, title, link, date, type, reason, mark:mark.toLowerCase(), lineIndex});
+  }
+  // A changed date or a new source must not revive the same title and season.
+  const key = row => row.title.normalize('NFC').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();
+  const hidden = rows.filter(row => row.mark);
+  const seen = new Set(hidden.map(key));
+  const visible = rows.filter(row => {
+    if (seen.has(key(row))) return false;
+    seen.add(key(row));
+    return true;
+  });
+  return {issue, visible, hidden};
+}
+
+export async function markRelease({id, version, row}, mark, request) {
+  const read = () => markdownSnapshot(id, request, RADAR);
+  const current = await read();
+  const stale = 'Радар изменился. Сверь свежую подборку и выбери релиз ещё раз.';
+  if (new TextEncoder().encode(current.content).byteLength !== Number(current.meta.size)) {
+    throw new Error('Не удалось проверить размер заметки. Обнови обзор.');
+  }
+  const data = parseRadar(current.content);
+  const original = [...data.visible, ...data.hidden].find(item => item.lineIndex === row.lineIndex);
+  if (!data.issue || current.meta.version !== version || !original || original.title !== row.title ||
+      original.link !== row.link || original.mark !== row.mark || (row.mark ? mark !== '' : !marks.has(mark))) {
+    throw selectionError(current, stale);
+  }
+  const lines = current.content.split(/(\r\n|[\r\n])/);
+  const index = row.lineIndex * 2;
+  const prefix = row.mark ? /^- \[[xX~-]\] (?=\[)/ : /^- (?=\[)/;
+  if (!prefix.test(lines[index])) throw selectionError(current, 'Проверь оформление строки в Obsidian.');
+  lines[index] = lines[index].replace(prefix, mark ? '- [' + mark + '] ' : '- ');
+  const content = lines.join('');
+  const next = parseRadar(content);
+  const moved = (mark ? next.hidden : next.visible).find(item => item.lineIndex === row.lineIndex);
+  if (moved?.mark !== mark || moved.title !== row.title || moved.link !== row.link) {
+    throw selectionError(current, 'Проверь разметку или повторяющиеся названия в заметке радара.');
+  }
+  const {verified, changed} = await conditionalWrite(current, content, request, read);
+  if (verified.content !== content) {
+    throw selectionError(verified, changed ? stale : 'Drive не подтвердил отметку. Проверь обновлённый радар.');
+  }
+  return verified;
+}

@@ -1,4 +1,5 @@
 import {contentLines, firstPlanAction, noteList} from './today.js?v=0.34.0';
+import {marks, parseRadar, RADAR} from './radar.js?v=0.36.0';
 
 const $ = id => document.getElementById(id);
 
@@ -36,7 +37,7 @@ function preview(content, section) {
   return [text.length > 240 ? text.slice(0, 239) + '…' : text || 'Открыть заметку целиком'];
 }
 
-export function initDashboard({pick, open, detach, planIdea}) {
+export function initDashboard({pick, open, detach, planIdea, onRelease}) {
   document.querySelector('.hero').insertAdjacentHTML('afterbegin', scene());
   const theme = $('theme');
   function setTheme(dark) {
@@ -92,7 +93,7 @@ export function initDashboard({pick, open, detach, planIdea}) {
     pickDisabled = noPick;
     openDisabled = noOpen;
     for (const button of buttons) button.disabled = noPick;
-    for (const button of document.querySelectorAll('[data-cards] button')) button.disabled = noOpen;
+    for (const button of document.querySelectorAll('[data-cards] button, #radar button')) button.disabled = noOpen;
   }
 
   function element(tag, text) {
@@ -101,42 +102,41 @@ export function initDashboard({pick, open, detach, planIdea}) {
     return node;
   }
 
-  // Only a project explicitly selected through Picker can supply releases.
-  function parseRadar(content) {
-    const rows = [];
-    let group, issue = '';
-    for (const {text, literal} of contentLines(content)) {
-      if (literal) continue;
-      if (text.startsWith('#')) {
-        issue ||= /^# Радар релизов · (\d\d\.\d\d\.\d{4})\s*$/.exec(text)?.[1] ?? '';
-        group = /^## (Уже вышло|Скоро)\s*$/.exec(text)?.[1];
-        continue;
-      }
-      if (!group) continue;
-      const match = /^- \[([^\]]+)\]\((https:\/\/[^\s)]+)\) · (\d\d\.\d\d\.\d{4}) · (.+?) · (.+)$/u.exec(text);
-      if (!match) continue;
-      const [, title, link, date, type, reason] = match;
-      if (URL.canParse(link)) rows.push({group, title, link, date, type, reason});
-    }
-    return {rows, issue};
-  }
-
   function renderRadar(selected) {
     const radar = $('radar');
-    const files = selected.filter(note => note.name === 'Releases_Radar.md');
+    const files = selected.filter(note => note.name === RADAR);
     $('radar-pick').hidden = files.length > 0;
-    const data = files.length === 1 && cards.get(files[0].id)?.radar;
+    const data = files.length === 1 ? cards.get(files[0].id)?.radar : null;
     const list = radar.querySelector('.releases');
+    const history = $('radar-hidden');
     list.replaceChildren();
-    radar.hidden = !data?.rows?.length;
+    history.querySelector('ul').replaceChildren();
+    $('radar-status').textContent = '';
+    radar.hidden = !data || !(data.visible.length + data.hidden.length);
+    history.hidden = !data?.hidden.length;
+    if (history.hidden) {
+      history.open = false;
+      history.querySelector('summary').textContent = '';
+    }
     if (radar.hidden) {
       radar.open = false;
       radar.querySelector('summary span').textContent = '';
       return;
     }
-    radar.querySelector('summary span').textContent = [data.issue, data.rows.length + ' в подборке'].filter(Boolean).join(' · ');
+    const count = data.visible.length ? data.visible.length + ' в подборке' : 'Все релизы скрыты';
+    radar.querySelector('summary span').textContent = [data.issue, count].filter(Boolean).join(' · ');
+    const editable = data.issue && data.canEdit;
+    if (!editable) $('radar-status').textContent = 'Радар доступен только для чтения.';
+
+    function action(row, mark, label) {
+      const button = element('button', label);
+      button.type = 'button';
+      button.setAttribute('aria-label', label + ' · ' + row.title);
+      button.onclick = () => onRelease({id:files[0].id, version:data.version, row}, mark);
+      return button;
+    }
     for (const group of ['Уже вышло', 'Скоро']) {
-      const rows = data.rows.filter(entry => entry.group === group);
+      const rows = data.visible.filter(entry => entry.group === group);
       if (!rows.length) continue;
       const column = element('div', '');
       column.append(element('h4', group));
@@ -147,9 +147,22 @@ export function initDashboard({pick, open, detach, planIdea}) {
         link.rel = 'noopener noreferrer';
         link.target = '_blank';
         item.append(element('small', row.date + ' · ' + row.type), link, element('p', row.reason));
+        if (editable) {
+          const buttons = element('div','');
+          for (const [mark, label] of marks) buttons.append(action(row, mark, label));
+          item.append(buttons);
+        }
         column.append(item);
       }
       list.append(column);
+    }
+    if (history.hidden) return;
+    history.querySelector('summary').textContent = 'Скрытые · ' + data.hidden.length;
+    for (const row of data.hidden) {
+      const item = element('li','');
+      item.append(element('span',row.title + ' · ' + marks.get(row.mark)));
+      if (editable) item.append(action(row, '', 'Вернуть'));
+      history.querySelector('ul').append(item);
     }
   }
 
@@ -182,9 +195,9 @@ export function initDashboard({pick, open, detach, planIdea}) {
       remove.onclick = () => detach(note.id);
       card.append(remove, title);
       if (cardData?.radar) {
-        const {issue, rows} = cardData.radar;
-        card.append(element('p', [issue, rows.length ? rows.map(row => row.title).join(' • ') : 'Нет новых релизов'].filter(Boolean).join(' · ')));
-        if (rows.length && !$('radar').hidden) {
+        const {issue, visible:rows, hidden} = cardData.radar;
+        card.append(element('p', [issue, rows.length ? rows.map(row => row.title).join(' • ') : hidden.length ? 'Все релизы скрыты' : 'Нет новых релизов'].filter(Boolean).join(' · ')));
+        if ((rows.length || hidden.length) && !$('radar').hidden) {
           const show = element('button', 'Открыть подборку →');
           show.onclick = () => {
             if (document.body.dataset.view !== 'full') navigate('#today');
@@ -234,8 +247,8 @@ export function initDashboard({pick, open, detach, planIdea}) {
       const note = sources.find(n => n.id === meta.id && n.name === meta.name);
       if (!note) return;
       const date = note.section === 'review' ? reviewDate(content) : '';
-      const radar = note.section === 'projects' && note.name === 'Releases_Radar.md';
-      cards.set(note.id, radar ? {radar:parseRadar(content)} : {rows:preview(content, note.section), date});
+      const radar = note.section === 'projects' && note.name === RADAR;
+      cards.set(note.id, radar ? {radar:{...parseRadar(content), version:meta.version, canEdit:meta.capabilities?.canEdit === true}} : {rows:preview(content, note.section), date});
       render(note.section);
     },
     remove(id) {
