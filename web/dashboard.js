@@ -1,5 +1,5 @@
-import {contentLines, firstPlanAction, noteList} from './today.js?v=0.34.0';
-import {markLabel, marks, parseRadar, RADAR, WISH} from './radar.js?v=0.38.0';
+import {plainSummary, contentLines, firstPlanAction, noteList} from './today.js?v=0.39.0';
+import {markLabel, marks, parseRadar, RADAR, releaseCard, WISH} from './radar.js?v=0.39.0';
 
 const $ = id => document.getElementById(id);
 
@@ -21,7 +21,7 @@ function excerpt(content, section) {
       continue;
     }
     if (/^\s*(#|<!--)/.test(line.text) || !line.text.trim()) continue;
-    text += ' ' + line.text.trim().replace(/^[-*]\s+(\[.\]\s+)?/, '');
+    text += (section === 'review' ? '\n' : ' ') + line.text.trim().replace(/^[-*]\s+(\[.\]\s+)?/, '');
     if (section !== 'review' && text.length > 160) break;
   }
   return text.trim();
@@ -34,6 +34,7 @@ function preview(content, section) {
     return items;
   }
   const text = (section === 'projects' && firstPlanAction(content)) || excerpt(content, section);
+  if (section === 'review') return [plainSummary(text) || 'Открыть заметку целиком'];
   return [text.length > 240 ? text.slice(0, 239) + '…' : text || 'Открыть заметку целиком'];
 }
 
@@ -46,7 +47,7 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
   }
   setTheme(matchMedia('(prefers-color-scheme: dark)').matches);
   theme.onclick = () => setTheme(theme.getAttribute('aria-pressed') !== 'true');
-  const pages = ['today', 'week', 'ideas', 'projects', 'library', 'notes', 'search', 'connection'];
+  const pages = ['today', 'week', 'ideas', 'projects', 'radar', 'library', 'notes', 'search', 'connection'];
   const aliases = new Map([['plans', 'week'], ['note-reader', 'library'], ['handoff-queue', 'notes']]);
   const layout = $('layout');
   function showPage() {
@@ -89,11 +90,23 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
   const buttons = document.querySelectorAll('[data-section]');
   for (const button of buttons) button.onclick = () => pick(button.dataset.section);
 
-  function controls(noPick, noOpen) {
+  let pending = new Set(), planning = null, marksEnabled = false;
+  function updatePending() {
+    for (const item of document.querySelectorAll('#radar [data-line]')) {
+      const saving = pending.has(Number(item.dataset.line));
+      item.setAttribute('aria-busy', String(saving));
+      item.toggleAttribute('data-planning', planning === Number(item.dataset.line));
+      for (const button of item.querySelectorAll('button')) button.disabled = saving || item.hasAttribute('data-planning') || (openDisabled && (!marksEnabled || button.classList.contains('plan-release')));
+    }
+  }
+  function controls(noPick, noOpen, allowMarks = marksEnabled) {
+    marksEnabled = allowMarks;
     pickDisabled = noPick;
     openDisabled = noOpen;
     for (const button of buttons) button.disabled = noPick;
-    for (const button of document.querySelectorAll('[data-cards] button, #radar button')) button.disabled = noOpen;
+    for (const button of document.querySelectorAll('[data-cards] button, #radar-sources button')) button.disabled = noOpen;
+    for (const button of document.querySelectorAll('#radar-sources .detach')) button.disabled = noOpen || pending.size > 0;
+    updatePending();
   }
 
   function element(tag, text) {
@@ -107,6 +120,17 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
     const radar = $('radar');
     const files = selected.filter(note => note.name === RADAR);
     $('radar-pick').hidden = files.length > 0;
+    $('radar-refresh').hidden = files.length !== 1;
+    const links = $('radar-sources');
+    links.replaceChildren();
+    for (const note of files) {
+      const view = element('button', 'Открыть заметку →');
+      view.onclick = () => open(note, () => links.querySelector('button'));
+      const remove = element('button', 'Отвязать ' + note.name + (files.length > 1 ? ' · ' + note.id : ''));
+      remove.className = 'detach';
+      remove.onclick = () => detach(note.id);
+      links.append(view, remove);
+    }
     const data = files.length === 1 ? cards.get(files[0].id)?.radar : null;
     const list = radar.querySelector('.releases');
     const history = $('radar-hidden');
@@ -116,6 +140,10 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
     history.querySelector('ul').replaceChildren();
     $('radar-status').textContent = '';
     radar.hidden = !data || !(data.visible.length + data.hidden.length);
+    $('radar-empty').hidden = !radar.hidden;
+    $('radar-empty').textContent = !files.length ? 'Подключи Drive и выбери Releases_Radar.md один раз.' :
+      files.length > 1 ? 'Подключено несколько подборок. Оставь одну.' :
+      data ? 'В подборке пока нет релизов.' : 'Чтобы увидеть подборку, подключи Drive или обнови подборку.';
     history.hidden = !data?.hidden.length;
     if (history.hidden) {
       history.open = false;
@@ -123,13 +151,12 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
     }
     if (radar.hidden) {
       radarFilter = 'Все';
-      radar.open = false;
-      radar.querySelector('summary span').textContent = '';
+      $('radar-issue').textContent = '';
       return;
     }
     const wishes = data.visible.filter(row => row.mark === WISH).length;
     const count = data.visible.length ? data.visible.length + ' в подборке' : 'Все релизы скрыты';
-    radar.querySelector('summary span').textContent = [data.issue, count, wishes ? '♥ ' + wishes : ''].filter(Boolean).join(' · ');
+    $('radar-issue').textContent = [data.issue, count, wishes ? '♥ ' + wishes : ''].filter(Boolean).join(' · ');
     const editable = data.issue && data.canEdit;
     if (!editable) $('radar-status').textContent = 'Радар доступен только для чтения.';
 
@@ -137,8 +164,14 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
       const button = element('button', label);
       button.type = 'button';
       button.setAttribute('aria-label', [label, row.title, row.type].join(' · '));
-      const target = {id:files[0].id, version:data.version, row};
-      button.onclick = () => mark === null ? planRelease(target) : onRelease(target, mark);
+      const target = {id:files[0].id, snapshot:data.snapshot, row};
+      button.onclick = async () => {
+        if (mark !== null) return onRelease(target, mark);
+        planning = row.lineIndex;
+        updatePending();
+        try { await planRelease(target); }
+        finally { planning = null; updatePending(); }
+      };
       return button;
     }
     for (const group of ['Уже вышло', 'Скоро']) {
@@ -148,14 +181,8 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
       if (group === 'Скоро') column.className = 'upcoming';
       column.append(element('h4', group));
       for (const row of rows) {
-        const item = element('article', '');
-        item.dataset.category = row.category;
-        if (row.mark === WISH) item.dataset.wish = '';
-        const link = element('a', row.title + ' ↗');
-        link.href = row.link;
-        link.rel = 'noopener noreferrer';
-        link.target = '_blank';
-        item.append(element('small', row.date + ' · ' + row.type), link, element('p', row.reason));
+        const item = releaseCard(row);
+        item.dataset.line = row.lineIndex;
         const buttons = element('div','');
         const plan = action(row, null, 'В планы');
         plan.className = 'plan-release';
@@ -202,6 +229,7 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
     history.querySelector('summary').textContent = 'Скрытые · ' + data.hidden.length;
     for (const row of data.hidden) {
       const item = element('li','');
+      item.dataset.line = row.lineIndex;
       item.append(element('span',[row.title, row.category === 'Кино и сериалы' ? '' : row.type, markLabel(row, row.mark)].filter(Boolean).join(' · ')));
       if (editable) item.append(action(row, '', 'Вернуть'));
       history.querySelector('ul').append(item);
@@ -210,12 +238,16 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
 
   function render(section) {
     const panel = $(section).querySelector('[data-cards]');
-    const selected = sources.filter(note => note.section === section);
+    let selected = sources.filter(note => note.section === section);
     panel.replaceChildren();
-    if (section === 'projects') renderRadar(selected);
+    if (section === 'projects') {
+      renderRadar(selected);
+      selected = selected.filter(note => note.name !== RADAR);
+    }
     if (!selected.length) panel.append(element('p', hints[section]));
     if (section === 'review') {
       const button = document.querySelector('[data-section="review"]');
+      $('review-date').textContent = cards.get(selected[0]?.id)?.date || '';
       button.textContent = selected.length ? 'Сменить источник' : 'Выбрать разбор';
     }
     for (const note of selected) {
@@ -224,7 +256,7 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
       const card = document.createElement('div');
       const date = cardData?.date;
       const duplicate = selected.some(other => other.id !== note.id && other.name === note.name);
-      const label = cardData?.radar ? 'Радар релизов · подборка' : date ? 'Разбор за ' + date : note.name.replace(/\.md$/i, '');
+      const label = date ? 'Разбор за ' + date : note.name.replace(/\.md$/i, '');
       const title = element('button', label + (duplicate ? ' · ' + note.id : '') + '  →');
       title.dataset.source = note.id;
       title.className = 'card-link';
@@ -236,20 +268,7 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
       remove.setAttribute('aria-label', 'Убрать из раздела «' + note.name + '»');
       remove.onclick = () => detach(note.id);
       card.append(remove, title);
-      if (cardData?.radar) {
-        const {issue, visible:rows, hidden} = cardData.radar;
-        card.append(element('p', [issue, rows.length ? rows.map(row => row.title).join(' • ') : hidden.length ? 'Все релизы скрыты' : 'Нет новых релизов'].filter(Boolean).join(' · ')));
-        if ((rows.length || hidden.length) && !$('radar').hidden) {
-          const show = element('button', 'Открыть подборку →');
-          show.onclick = () => {
-            if (document.body.dataset.view !== 'full') navigate('#today');
-            $('radar').open = true;
-            $('radar').scrollIntoView({block:'start'});
-            $('radar').querySelector('summary').focus({preventScroll:true});
-          };
-          card.append(show);
-        }
-      } else if (section === 'ideas' && rows?.length) {
+      if (section === 'ideas' && rows?.length) {
         const list = document.createElement('ul');
         for (const row of rows) {
           const item = element('li', '');
@@ -266,6 +285,7 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
         const empty = rows ? 'Нет открытых пунктов списка.' : 'Нет свежих данных. Подключи Drive или обнови обзор.';
         card.append(element('p', rows?.[0] ?? empty));
       }
+      if (section === 'projects') card.append(element('strong', 'Открыть проект →'));
       panel.append(card);
     }
     if (section === 'ideas') $('idea-count').textContent = panel.querySelectorAll('li').length || '';
@@ -276,6 +296,8 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
   Object.keys(hints).forEach(render);
   return {
     controls, navigate,
+    pending(lines) { pending = new Set(lines); controls(pickDisabled, openDisabled); },
+    snapshot(id) { return cards.get(id)?.radar?.snapshot; },
     sources(notes) {
       const next = notes.filter(note => note.section);
       for (const note of sources) {
@@ -290,19 +312,24 @@ export function initDashboard({pick, open, detach, planIdea, planRelease, onRele
       if (!note) return;
       const date = note.section === 'review' ? reviewDate(content) : '';
       const radar = note.section === 'projects' && note.name === RADAR;
-      cards.set(note.id, radar ? {radar:{...parseRadar(content), version:meta.version, canEdit:meta.capabilities?.canEdit === true}} : {rows:preview(content, note.section), date});
+      const previous = cards.get(note.id)?.radar?.snapshot;
+      if (previous && BigInt(previous.meta.version) > BigInt(meta.version)) return;
+      cards.set(note.id, radar ? {radar:{...parseRadar(content), snapshot:{meta,content}, canEdit:meta.capabilities?.canEdit === true}} : {rows:preview(content, note.section), date});
       render(note.section);
     },
     remove(id) {
       if (cards.delete(id)) render(sources.find(n => n.id === id).section);
     },
     clear() {
+      planning = null;
+      pending.clear();
       cards.clear();
       Object.keys(hints).forEach(render);
     },
     feedback(section, message) {
       render(section);
-      if (message) $(section).querySelector('[data-cards]').prepend(element('p', message));
+      if (message && section === 'projects' && document.body.dataset.view === 'radar') $('radar-status').textContent = message;
+      else if (message) $(section).querySelector('[data-cards]').prepend(element('p', message));
     }
   };
 }

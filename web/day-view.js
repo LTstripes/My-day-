@@ -1,6 +1,6 @@
 import {NOW, TASKS} from './core.js?v=0.14.0';
 import {preferredFile} from './device.js?v=0.15.0';
-import {nowContext, datedTasks, todayTasks} from './today.js?v=0.34.0';
+import {plainSummary, nowContext, datedTasks, todayTasks} from './today.js?v=0.39.0';
 import {quickDates} from './task-entry.js?v=0.34.0';
 import {initCalendar, eventRows} from './calendar.js?v=0.38.1';
 
@@ -365,7 +365,7 @@ function render(name, panel) {
   if (content != null) {
     if (name === NOW) {
       const focus = content.split(/^##[ \t]+Что сейчас важно[^\n]*\n/im)[1]?.split(/^#{1,2} /m)[0];
-      body.textContent = nowContext(focus || content) || 'В заметке пока нет текста.';
+      body.textContent = plainSummary(nowContext(focus || content)).replace(/^[-*]\s+/gm, '').replace(/\n+/g, ' · ') || 'В заметке пока нет текста.';
     } else {
       const {items, selected, unsupported} = todayTasks(content, localDate);
       heading.textContent = selected ? 'Дела на сегодня' : 'Список дел';

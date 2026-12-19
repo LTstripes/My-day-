@@ -71,7 +71,7 @@ footer { margin-top:20px; font-size:.85rem; }
   .connection-bar:has(#connect[data-connected]) .status:not(.error) { border:0; padding:0; font-size:.9rem; }
   #today .day-grid { margin-top:14px; }
 }
-body.first-visit :is(.capture-pill,#today,#plans,#search,#library,#notes),
+body.first-visit :is(.capture-pill,#today,#plans,#search,#library,#notes,#radar-page),
 body.first-visit:not(.show-setup) #connection { display:none; }
 #calendar-option { font-size:14px; min-height:32px; line-height:1.4 }
 #calendar-option input { accent-color:var(--green); flex-shrink:0; width:17px; height:17px }
@@ -130,12 +130,12 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
 }
 </style>
 <link rel="icon" type="image/svg+xml" href="./web/favicon.svg">
-<link rel="stylesheet" href="./web/dashboard.css?v=0.38.1">
-<script type="module" src="./web/app.js?v=0.38.1"></script>
+<link rel="stylesheet" href="./web/dashboard.css?v=0.39.0">
+<script type="module" src="./web/app.js?v=0.39.0"></script>
 </head><body class="first-visit"><main>
 <header id="page-menu">
   <a class="brand" href="#today"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M6 24a14 14 0 0 1 28 0Z" fill="#eba953"/><path d="M2 24q10-7 21 0t15-2Q33 35 20 35T2 24Z" fill="currentColor"/><path d="M5 28q9-5 18 0t12 0" stroke="white" stroke-width="1.7"/><path d="M20 6V2M9 9 7 6M31 9l2-3" stroke="#d3933f" stroke-width="2" stroke-linecap="round"/></svg>My Day</a>
-  <nav aria-label="Разделы страницы"><a href="#today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Сегодня</a><a href="#week"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h3m4 0h2"/></svg>Планы</a><a href="#ideas"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-3-4-3.5-4-8a7 7 0 1 1 14 0c0 4.5-4 5-4 8ZM10 21h4"/></svg>Идеи</a><a href="#projects"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>Проекты</a><a href="#library"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4m-4 5h4m-4 5h4m4-9h5m-5 4h5"/></svg>Заметки</a></nav>
+  <nav aria-label="Разделы страницы"><a href="#today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Сегодня</a><a href="#week"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h3m4 0h2"/></svg>Планы</a><a href="#ideas"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-3-4-3.5-4-8a7 7 0 1 1 14 0c0 4.5-4 5-4 8ZM10 21h4"/></svg>Идеи</a><a href="#projects"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>Проекты</a><a href="#radar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><path d="M12 12 20 4"/><circle cx="12" cy="12" r="1"/></svg>Радар</a><a href="#library"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4m-4 5h4m-4 5h4m4-9h5m-5 4h5"/></svg>Заметки</a></nav>
   <div class="tools">
     <a href="#search" aria-label="Поиск"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg></a>
     <button id="theme" aria-label="Тёмная тема" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14A9 9 0 1 1 10 3.5 8 8 0 0 0 20.5 14Z"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
@@ -147,7 +147,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
   <h1 id="today-title" tabindex="-1">Привет!</h1>
   <div class="capture-pill"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12ZM13 20h7"/></svg><button id="today-capture" aria-controls="today-capture-slot" aria-expanded="false" disabled>Записать мысль</button><span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6"/></svg></span></div></div>
 </div>
-<div class="connection-bar"><div id="status" class="status" role="status" aria-live="polite">Загружаем библиотеки Google…</div><button id="connect" disabled>Подключить Google Drive</button></div>
+<div class="connection-bar"><div id="status" class="status" role="status" aria-live="polite">Загружаем библиотеки Google…</div><small id="drive-until" class="muted"></small><button id="connect" disabled>Подключить Google Drive</button></div>
 <div id="welcome" hidden>
   <section id="welcome-choices" aria-labelledby="welcome-title" hidden>
     <h2 id="welcome-title" tabindex="-1">С чего начать?</h2>
@@ -231,10 +231,11 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
     </article>
     </div>
   </div>
-  <article id="review" class="day-card">
-    <div class="source-head"><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4c-1.3 6.7-2.4 7.8-9 9 6.6 1.3 7.7 2.4 9 9 1.3-6.6 2.4-7.7 9-9-6.6-1.2-7.7-2.3-9-9ZM19 2v6m-3-3h6"/></svg>Вечерний разбор</h3><button data-section="review" disabled>Выбрать разбор</button></div>
+  <details id="review" class="day-card">
+    <summary>Вечерний разбор <span id="review-date"></span></summary>
     <div data-cards></div>
-  </article>
+    <button data-section="review" disabled>Выбрать разбор</button>
+  </details>
   <div class="collections">
     <article id="ideas" class="day-card">
       <div class="source-head"><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-3-4-3.5-4-8a7 7 0 1 1 14 0c0 4.5-4 5-4 8ZM10 21h4"/></svg>Идеи</h3><button data-section="ideas" disabled>Выбрать To Do then.md</button></div>
@@ -242,21 +243,13 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
     </article>
     <article id="projects" class="day-card">
       <div class="source-head"><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>Проекты</h3><button data-section="projects" disabled>＋ Добавить проект</button></div>
-      <button class="secondary" type="button" id="radar-pick" disabled>Подключить радар релизов</button>
       <div data-cards></div>
     </article>
   </div>
     <article id="today-context" class="day-focus"><div class="source-head"><h3>Текущий фокус</h3></div>
       <div data-body class="day-body"></div>
-      <div class="source-foot"><p data-state class="meta muted source-state" role="status"></p><button type="button" data-day-reader="Now.md" aria-label="Открыть текущий фокус в My Day" hidden disabled>Читать целиком</button><details class="source-menu"><summary>Источник фокуса</summary><div><button type="button" data-day-pick="Now.md" disabled>Выбрать Now.md</button><a data-open hidden target="_blank" rel="noopener noreferrer">Открыть в Drive ↗</a></div></details></div>
+      <div class="source-foot"><p data-state class="meta muted source-state" role="status"></p><button type="button" data-day-reader="Now.md" aria-label="Открыть текущий фокус в My Day" hidden disabled>Читать целиком</button><details class="source-menu"><summary>Источник фокуса · Now.md</summary><div><button type="button" data-day-pick="Now.md" disabled>Выбрать Now.md</button><a data-open hidden target="_blank" rel="noopener noreferrer">Открыть в Drive ↗</a></div></details></div>
     </article>
-  <details id="radar" class="day-card" hidden>
-    <summary>Радар релизов <span></span></summary>
-    <div id="radar-filters" role="group" aria-label="Что показать"></div>
-    <div class="releases"></div>
-    <p id="radar-status" role="status" class="meta muted"></p>
-    <details id="radar-hidden" hidden><summary></summary><ul></ul></details>
-  </details>
   <div class="collection-links"><a href="#ideas">Идеи <span id="idea-count"></span> →</a><a href="#projects">Проекты <span id="project-count"></span> →</a></div>
   <div data-receipt="thought" hidden><p class="meta" role="status"></p><button type="button" class="secondary" aria-controls="receipt-detail">Открыть запись</button> <button type="button" class="secondary" data-thought-task aria-controls="task-entry thought-task-choice">В дело</button></div>
 </section>
@@ -304,6 +297,18 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
   </details>
   <div class="actions"><button id="welcome-continue" type="button" hidden>Продолжить выбор файла</button><button id="disconnect" class="secondary" disabled>Отключиться</button><button id="forget" class="secondary" disabled>Забыть это устройство</button></div>
 </section>
+<section id="radar-page">
+  <div class="source-head"><h2>Радар релизов</h2><button type="button" id="radar-refresh" class="secondary" hidden disabled>Обновить подборку</button><button class="secondary" type="button" id="radar-pick" disabled>Подключить радар релизов</button></div>
+  <p id="radar-empty" class="muted"></p>
+  <p id="radar-status" role="status" class="meta muted"></p>
+  <div id="radar" hidden>
+    <p id="radar-issue" class="meta muted"></p>
+    <div id="radar-filters" role="group" aria-label="Что показать"></div>
+    <div class="releases"></div>
+    <details id="radar-hidden" hidden><summary></summary><ul></ul></details>
+  </div>
+  <div id="radar-sources" class="actions"></div>
+</section>
 <section id="library"><div class="source-head"><h2>Мои заметки</h2><a href="#notes">Мысли и ответы →</a></div>
   <article id="note-reader" aria-labelledby="reader-title">
     <h3 id="reader-title" tabindex="-1">Читать заметку</h3>
@@ -334,7 +339,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
       <div id="reader-find-results" tabindex="0" aria-label="Полный текст заметки" hidden><pre></pre></div>
       <div class="reader-view-controls">
         <label for="reader-view">Показать как…</label>
-      <select id="reader-view"><option value="text">Текст</option><option value="list">Список</option><option value="plan">План</option><option value="chart">График</option></select>
+      <select id="reader-view"><option value="cards" hidden>Карточки</option><option value="text">Текст</option><option value="list">Список</option><option value="plan">План</option><option value="chart">График</option></select>
         <p id="reader-notice" class="meta muted" role="status"></p>
       </div>
       <div id="reader-content" tabindex="0" aria-label="Содержимое заметки"></div>
@@ -443,5 +448,5 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
     <div class="actions"><button id="edit-save" type="submit">Сохранить</button><button class="secondary" id="edit-cancel" type="button">Отмена</button></div>
   </form>
 </dialog>
-<footer><small>My Day · 0.38.1</small></footer>
+<footer><small>My Day · 0.39.0</small></footer>
 </main></body></html>
