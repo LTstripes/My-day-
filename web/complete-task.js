@@ -1,7 +1,7 @@
 import {TASKS} from './core.js?v=0.14.0';
 import {snapshot} from './drive.js?v=0.15.0';
 import {conditionalWrite, selectionError} from './conditional-write.js?v=0.16.0';
-import {insertTask, taskDelivery, todayTasks} from './today.js?v=0.15.0';
+import {insertTask, taskDelivery, todayTasks} from './today.js?v=0.32.0';
 
 function checkboxContent({content, line, date, version}, current, reopen) {
   const {items} = todayTasks(content, date);

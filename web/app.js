@@ -1,4 +1,4 @@
-import {initDashboard} from './dashboard.js?v=0.31.0';
+import {initDashboard} from './dashboard.js?v=0.32.0';
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.14.0';
 import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.31.0';
 import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.18.1';
@@ -6,9 +6,9 @@ import {initReturnLink} from './return-link.js?v=0.20.0';
 import {initNoteReader} from './note-reader.js?v=0.28.0';
 import {saveAttention, saveView} from './save-view.js?v=0.18.0';
 import {attentionDate, initAttention} from './attention.js?v=0.31.0';
-import {addTask, completeTask, reopenTask} from './complete-task.js?v=0.23.0';
-import {firstPlanAction, insertTask} from './today.js?v=0.30.0';
-import {clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.31.0';
+import {addTask, completeTask, reopenTask} from './complete-task.js?v=0.32.0';
+import {firstPlanAction, insertTask} from './today.js?v=0.32.0';
+import {clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.32.0';
 import {initTaskEntry, initThoughtTransfer} from './task-entry.js?v=0.30.0';
 import {initNoteSearch} from './search-view.js?v=0.26.0';
 import {buildHandoffHistory} from './handoff.js?v=0.30.0';
@@ -51,8 +51,9 @@ const dashboard = initDashboard({
 });
 const attention = initAttention($('today-attention'), openAttentionNote, dashboard);
 const reader = initNoteReader(readerSelectionChanged);
-const readerReturn = initReturnLink($('reader-back'));
 let readerBackHash = '#today';
+$('reader-back').addEventListener('click', () => dashboard.navigate(readerBackHash, true));
+const readerReturn = initReturnLink($('reader-back'));
 let readerAttempt = null;
 // A single action may read the same ID through several roles. A Drive access
 // refusal invalidates every response for that ID until a new action starts.
@@ -66,7 +67,7 @@ const thoughtTransfer = initThoughtTransfer({
     const record = handoff?.record;
     return record && {kind:'thought', fileId:handoff.fileId, name:device.noteNames[handoff.fileId], op:record.op, text:record.thoughtText};
   },
-  blocked: () => taskDraftBlocker(taskSource()), move: copyToTaskDraft, focusDraft: taskEntry.focusDraft
+  blocked: () => taskDraftBlocker(taskSource()), move: copyToTaskDraft, focusDraft: openTaskDraft
 });
 onTaskSourceChange(controls);
 const search = initNoteSearch({
@@ -122,10 +123,12 @@ function updateWelcome(connected, locked) {
 $('welcome-settings').onclick = () => {
   const show = !document.body.classList.contains('show-setup');
   showFirstSettings(show);
+  if (document.body.dataset.view !== 'full') dashboard.navigate(show ? '#connection' : '#today');
   if (show) $('remember').focus();
 };
 $('welcome-other').onclick = () => {
   showWorkspace();
+  if (document.body.dataset.view !== 'full') dashboard.navigate('#library');
   $('reader-pick').focus();
 };
 function startWith(route) {
@@ -340,7 +343,7 @@ $('handoff-task-draft').onclick = async () => {
   const answerSource = taskPhraseSource;
   const source = {...answerSource, name:device.noteNames[answerSource.fileId], kind:'answer'};
   if (await copyToTaskDraft(source, text, () => taskPhraseSource === answerSource, message => { state.textContent = message; })) {
-    taskEntry.focusDraft();
+    openTaskDraft();
   }
 };
 async function copyToTaskDraft(source, text, selected, feedback) {
@@ -408,6 +411,7 @@ $('handoff-back').onclick = () => {
 $('today-handoff').onclick = () => {
   if (!handoffAvailable()) return;
   closeHandoffReader();
+  dashboard.navigate('#notes');
   $('handoff-filter').focus();
 };
 $('handoff-filter').onchange = () => {
@@ -1162,8 +1166,10 @@ function startSession(token, until) {
   }
   else if (validPickerKey($('key').value.trim())) {
     status('Google Drive подключён. Нажми «Выбрать файл», чтобы открыть заметку.');
-    if (pickerReady) $('pick').focus();
+    if (pickerReady && $('pick').getClientRects().length) $('pick').focus();
   } else {
+    showFirstSettings(true);
+    if (document.body.dataset.view !== 'full') dashboard.navigate('#connection');
     $('setup').open = true;
     status('Google Drive подключён. Введи ограниченный ключ Picker и нажми «Выбрать файл».');
     $('key').focus();
@@ -1300,6 +1306,7 @@ function chooseFile(expectedName, purpose = 'note') {
   if (Date.now() >= session.until) { expire(); return; }
   if (!validPickerKey($('key').value.trim()) || !validProject($('project').value.trim())) {
     showFirstSettings(true);
+    dashboard.navigate('#connection');
     $('setup').open = true;
     status(startRoute ? 'Введи ключ Google Picker и номер проекта, затем нажми «Продолжить выбор файла».' :
       'Для выбора файла введи ограниченный ключ Google Picker (AIza…) и числовой номер проекта.', true);
@@ -1372,10 +1379,14 @@ function chooseFile(expectedName, purpose = 'note') {
           $('setup').open = false;
           return true;
         }).then(selected => {
+          if (selected && !expectedName && session === current && document.body.dataset.view !== 'full') dashboard.navigate('#notes');
           if (selected && expectedName === INBOX && session === current && device.activeId === id && readAt) openTodayCapture();
           if (selected && expectedName === TASKS && session === current && preferredFile(device, TASKS) === id) {
-            if (purpose === 'new-task' && taskSource()?.canEdit) taskEntry.focusDraft();
-            else if (purpose === 'start-list' || purpose === 'new-task') $('today-tasks').querySelector('h3').focus();
+            if (purpose === 'new-task' && taskSource()?.canEdit) openTaskDraft();
+            else if (purpose === 'start-list' || purpose === 'new-task') {
+              dashboard.navigate('#today');
+              $('today-tasks').querySelector('h3').focus();
+            }
           }
         });
       }).build();
@@ -1458,10 +1469,12 @@ $('reader-pin-note').onclick = () => {
 };
 function openContextReader(source, origin, fromSearch = false) {
   if (!source || $('reader-select').disabled) return;
-  readerBackHash = fromSearch ? '#search' : '#today';
-  $('reader-back').textContent = fromSearch ? 'К результату поиска' : 'К дню';
+  const page = document.body.dataset.view;
+  const returns = {ideas:'К идеям', projects:'К проектам', week:'К планам'};
+  readerBackHash = fromSearch ? '#search' : Object.hasOwn(returns, page) ? '#' + page : '#today';
+  $('reader-back').textContent = fromSearch ? 'К результату поиска' : returns[page] ?? 'К дню';
   readerReturn.remember(origin, $(fromSearch ? 'search-query' : 'today-title'));
-  if (location.hash !== '#note-reader') history.pushState(null, '', '#note-reader');
+  dashboard.navigate('#note-reader');
   const title = $('reader-title');
   title.focus({preventScroll: true});
   title.scrollIntoView({block: 'start'});
@@ -1510,7 +1523,6 @@ async function openSearchReader(match) {
       location.hash !== '#note-reader' || document.activeElement !== $('reader-title')) return;
   reader.findText(match.query, file.meta.version === match.version ? match.offset : null);
 }
-$('reader-back').addEventListener('click', () => history.replaceState(null, '', readerBackHash));
 function saveNoteProperty(selected, operation, resultLine, write, messageForResult) {
   const current = session;
   const matches = () => session === current && !storageFault && navigator.onLine && !networkChanged &&
@@ -1755,7 +1767,13 @@ function placeCapture(inToday) {
   slot.hidden = back.hidden = !inToday;
   $('today-capture').setAttribute('aria-expanded', String(inToday));
 }
+function openTaskDraft() {
+  if (document.body.dataset.view !== 'full') dashboard.navigate('#today');
+  taskEntry.focusDraft();
+}
 function focusDraft() {
+  const parent = $('capture').closest('#today') ? '#today' : '#notes';
+  if (document.body.dataset.view !== 'full') dashboard.navigate(parent);
   $('capture').scrollIntoView({block: 'center'});
   if (!$('thought').disabled) $('thought').focus();
   else if (!$('save').disabled) $('save').focus();
@@ -1769,12 +1787,12 @@ $('today-capture-close').onclick = () => {
   $('today-capture').focus();
 };
 $('today-new-task').onclick = async () => {
-  if (taskSource()?.canEdit) { taskEntry.focusDraft(); return; }
+  if (taskSource()?.canEdit) { openTaskDraft(); return; }
   const id = preferredFile(device, TASKS);
   if (!id) { chooseFile(TASKS, 'new-task'); return; }
   const current = session;
   await run(() => refreshFiles([id]), 'overview');
-  if (session === current && taskSource()?.fileId === id && taskSource().canEdit) taskEntry.focusDraft();
+  if (session === current && taskSource()?.fileId === id && taskSource().canEdit) openTaskDraft();
 };
 $('library-capture-back').onclick = () => {
   placeCapture(false);
@@ -1783,7 +1801,7 @@ $('library-capture-back').onclick = () => {
 $('search-draft').onclick = focusDraft;
 for (const shortcut of taskDraftShortcuts) {
   shortcut.onclick = () => {
-    if (device.taskDraft && !shortcut.disabled) taskEntry.focusDraft();
+    if (device.taskDraft && !shortcut.disabled) openTaskDraft();
   };
 }
 $('today-capture').onclick = async () => {
@@ -1952,6 +1970,13 @@ document.addEventListener('visibilitychange', () => {
   hiddenSince = null;
   returnToHandoff();
 });
+// An open Today tab can stay in the foreground throughout the evening review.
+setInterval(() => {
+  if (document.hidden || document.body.dataset.view !== 'today' || $('today-refresh').disabled ||
+      document.activeElement?.matches('input, textarea, select, [contenteditable]') ||
+      $('today-tools').open || returnCheck || !device.notes?.some(note => note.section === 'review')) return;
+  run(() => refreshOverview(), 'overview');
+}, 10 * 60 * 1000);
 window.addEventListener('blur', leaveHandoff);
 window.addEventListener('focus', returnToHandoff);
 window.addEventListener('pageshow', event => {
@@ -1984,7 +2009,7 @@ window.addEventListener('online', () => {
 
 restore();
 if (location.hash === '#connection') showFirstSettings(true);
-else if (['#plans', '#search', '#library', '#note-reader'].includes(location.hash)) browseAll = true;
+else if (['#plans', '#week', '#ideas', '#projects', '#search', '#library', '#notes', '#note-reader'].includes(location.hash)) browseAll = true;
 listPlans();
 if (personal) prepareReload();
 const epoch = device.connectionEpoch;

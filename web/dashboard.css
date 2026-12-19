@@ -121,3 +121,47 @@ footer { display:flex; justify-content:space-between }
   .arrows { gap:0 }
   .connection-bar .status { padding:4px 0 }
 }
+
+/* The same elements keep their selection, scroll position and draft across views. */
+body:not([data-view=full]) .connection-bar { margin-bottom:14px }
+body:not([data-view=full],[data-view=today]) .hero,
+body:not([data-view=full],[data-view=library]) #library,
+body:not([data-view=full],[data-view=notes]) :is(#notes,#handoff-queue),
+body:not([data-view=full],[data-view=connection],.first-visit.show-setup) #connection,
+body:not([data-view=full],[data-view=search]) #search,
+body:not([data-view=full],[data-view=week]) #plans,
+body:is([data-view=connection],[data-view=library],[data-view=search],[data-view=notes]) #today,
+body[data-view=today] .collections,
+body:is([data-view=ideas],[data-view=projects]) #today > :not(.collections),
+body[data-view=ideas] #projects,body[data-view=projects] #ideas,
+body[data-view=week] #today > :not(.day-grid),
+body[data-view=week] :is(#today-tasks,#week a),
+body:not([data-view=today]) .collection-links { display:none }
+body:is([data-view=ideas],[data-view=projects]) .collections,
+body[data-view=week] #today .day-grid { display:block }
+body[data-view=week] #week { margin-bottom:18px }
+body[data-view=week] #agenda { max-height:none }
+body[data-view=projects] #projects [data-cards] {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:16px
+}
+body[data-view=projects] #projects [data-cards] > div { min-width:0; padding:18px 20px }
+body[data-view=ideas] #ideas ul { max-height:none }
+body[data-view=ideas] #ideas li { padding:15px 6px; border-bottom:1px solid var(--line) }
+body[data-view=ideas] #ideas li::marker { color:var(--green) }
+.notes-back { grid-column:1/-1 }
+.collection-links { display:flex; gap:14px; margin-top:14px }
+.collection-links a { flex:1; background:var(--paper); border:1px solid var(--line); border-radius:15px;
+  padding:13px 18px; font-weight:600; text-decoration:none }
+.collection-links span { color:var(--dim); font-weight:400 }
+#today-tasks .day-body small { display:block; padding:8px 0 0 }
+#review .source-head button { font-weight:400; font-size:14px }
+#page-menu .tools [aria-current],#page-menu .tools a:last-child[aria-current] { color:var(--on); background:var(--accent) }
+#library h2 { margin:0 }
+#layout { margin:0 0 8px }
+#page-menu { scroll-margin-top:0 }
+
+body[data-view=today] #task-entry:not([open]) { display:none }
+body[data-view=today] #today .day-card { padding-block:18px }
+body[data-view=today] #today .day-grid { margin-top:12px }
+body:not([data-view=full]) #library > article { margin-top:16px }
+body:not([data-view=full]) #library .source-head a { color:var(--green); font-weight:600 }

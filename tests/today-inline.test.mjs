@@ -9,7 +9,7 @@ after(async () => { await browser?.close(); });
 
 test('navigation stays accessible on phone and desktop', async t => {
   const {open} = await fixture(browser, t, {viewport:{width:360,height:800}});
-  const page = await open();
+  const page = await open({tabs:true});
   const menu = page.locator('#page-menu');
   const library = menu.getByRole('link', {name:'Заметки'});
   await library.waitFor();
@@ -150,30 +150,53 @@ test('forgetting in a second tab cancels an outstanding Today Inbox selection', 
 
 test('dashboard binds by id, reloads selected files and keeps future plans separate from today', async t => {
   const {open, state, ctx} = await fixture(browser, t);
-  const page = await open();
-  await page.clock.setFixedTime(new Date('2026-12-19T12:00:00'));
+  const page = await open({tabs:true});
+  await page.clock.install({time:new Date('2026-12-19T12:00:00')});
   await page.reload();
   await firstFile(page, true);
+  async function go(tab) {
+    await page.locator('#page-menu nav a[href="#' + tab + '"]').click();
+    await page.waitForFunction(key => document.body.dataset.view === key, tab);
+  }
+  await go('today');
+  for (const id of ['library','projects','ideas','connection','notes','search','plans']) {
+    assert.equal(await page.locator('#' + id).isVisible(), false);
+  }
   async function pick(selector, id, name, text) {
     state.files.set(id, {name, text, version:1});
     await page.evaluate(value => { pickTest.id = value; }, id);
     await page.locator(selector).click();
-    await page.locator('#reader-pick:enabled').waitFor();
+    await page.locator('#reader-pick:enabled').waitFor({state:'attached'});
   }
-  await pick('[data-day-pick="To Do now.md"]', 'list', 'To Do now.md', '- Сегодня\n## 2026-12-20\n- [ ] Завтра на каток');
+  await pick('[data-day-pick="To Do now.md"]', 'list', 'To Do now.md', '- Общий список\n## 2026-12-19\n- [ ] Позвонить\n## 2026-12-20\n- [ ] Завтра на каток');
   assert.match(await page.locator('#agenda').innerText(), /Завтра на каток/);
   assert.doesNotMatch(await page.locator('#today-tasks').innerText(), /Завтра на каток/);
+  assert.match(await page.locator('#today-tasks').innerText(), /Позвонить[^]*Без даты[^]*Общий список/);
+  await go('ideas');
   await pick('[data-section=ideas]', 'ideas', 'To Do then.md', '- Маршрут\n- [x] Закрыто');
+  await go('today');
   await pick('[data-section=review]', 'review', 'Архив.md', 'Исходное\n## Разбор 19.12\nИтог дня');
+  await go('projects');
   await pick('[data-section=projects]', 'one', 'Поездка.md', 'Первый');
   await pick('[data-section=projects]', 'two', 'Поездка.md', 'Второй');
   await page.reload();
   await page.locator('#connect').click();
   await page.locator('#projects').getByText('Первый').waitFor();
+  await go('ideas');
   assert.doesNotMatch(await page.locator('#ideas').innerText(), /Закрыто/);
   assert.match(await page.locator('#ideas').innerText(), /Маршрут/);
+  await go('today');
   assert.match(await page.locator('#review').innerText(), /Итог дня/);
   assert.doesNotMatch(await page.locator('#review').innerText(), /Исходное/);
+  state.files.get('review').text = '## Разбор 2026-12-20\nНовый итог';
+  state.files.get('review').version++;
+  await page.clock.fastForward(10 * 60 * 1000);
+  await notice(page, 'Обзор обновлён');
+  assert.match(await page.locator('#review').innerText(), /20\.12\.2026[^]*Новый итог/);
+  await go('week');
+  assert(await page.locator('#plans').isVisible());
+  assert(await page.locator('#today-tasks').isHidden());
+  await go('projects');
   const link = page.locator('#projects .card-link').filter({hasText:'one'});
   await link.click();
   await page.locator('#reader-link[href$="=one"]').waitFor();

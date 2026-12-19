@@ -16,7 +16,7 @@ async function start(t) {
     await ctx.route(published + '**', route => route.continue());
     page = await ctx.newPage();
     assert.equal((await page.goto(published)).status(), 200);
-  } else page = await open();
+  } else page = await open({tabs:true});
   await page.getByText(releaseLabel, {exact:true}).waitFor();
   state.files.set('inbox', {name:'Мысли.md',text:'# Мысли\n',version:1});
   state.files.set('tasks', {name:'To Do now.md',text:'## Сегодня\n- [ ] Купить билеты\n',version:1});

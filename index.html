@@ -127,8 +127,8 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
   #today .day-card { padding-top:9px; }
 }
 </style>
-<link rel="stylesheet" href="./web/dashboard.css?v=0.31.0">
-<script type="module" src="./web/app.js?v=0.31.0"></script>
+<link rel="stylesheet" href="./web/dashboard.css?v=0.32.0">
+<script type="module" src="./web/app.js?v=0.32.0"></script>
 </head><body class="first-visit"><main>
 <header id="page-menu">
   <a class="brand" href="#today"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M6 24a14 14 0 0 1 28 0Z" fill="#eba953"/><path d="M2 24q10-7 21 0t15-2Q33 35 20 35T2 24Z" fill="currentColor"/><path d="M5 28q9-5 18 0t12 0" stroke="white" stroke-width="1.7"/><path d="M20 6V2M9 9 7 6M31 9l2-3" stroke="#d3933f" stroke-width="2" stroke-linecap="round"/></svg>My Day</a>
@@ -226,6 +226,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
       <div data-body class="day-body"></div>
       <div class="source-foot"><p data-state class="meta muted source-state" role="status"></p><button type="button" data-day-reader="Now.md" aria-label="Открыть текущий фокус в My Day" hidden disabled>Читать целиком</button><details class="source-menu"><summary>Источник фокуса</summary><div><button type="button" data-day-pick="Now.md" disabled>Выбрать Now.md</button><a data-open hidden target="_blank" rel="noopener noreferrer">Открыть в Drive ↗</a></div></details></div>
     </article>
+  <div class="collection-links"><a href="#ideas">Идеи <span id="idea-count"></span> →</a><a href="#projects">Проекты <span id="project-count"></span> →</a></div>
   <div data-receipt="thought" hidden><p class="meta" role="status"></p><button type="button" class="secondary" aria-controls="receipt-detail">Открыть запись</button> <button type="button" class="secondary" data-thought-task aria-controls="task-entry thought-task-choice">В дело</button></div>
 </section>
 <section id="plans" aria-labelledby="plans-title">
@@ -261,6 +262,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
   </article>
 </section>
 <section id="connection"><h2>Настройки подключения</h2>
+  <button id="layout" type="button" class="quiet-button">Все разделы на одной странице</button>
   <label class="check"><input id="remember" type="checkbox" autocomplete="off" aria-describedby="device-hint"> Запомнить на личном устройстве</label>
   <p id="device-hint" class="muted meta">На общем компьютере оставь флажок снятым. Ключ, выбор файлов и черновик будут жить только в этой вкладке.</p>
   <p id="storage-warning" class="status error" role="alert" hidden></p>
@@ -271,7 +273,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
   </details>
   <div class="actions"><button id="welcome-continue" type="button" hidden>Продолжить выбор файла</button><button id="disconnect" class="secondary" disabled>Отключиться</button><button id="forget" class="secondary" disabled>Забыть это устройство</button></div>
 </section>
-<section id="library"><h2>Мои заметки</h2>
+<section id="library"><div class="source-head"><h2>Мои заметки</h2><a href="#notes">Мысли и ответы →</a></div>
   <article id="note-reader" aria-labelledby="reader-title">
     <h3 id="reader-title" tabindex="-1">Читать заметку</h3>
     <div id="reader-choices" hidden>
@@ -337,6 +339,7 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
   <p id="picker-error" class="meta" role="status" hidden></p><p id="file" class="meta muted">Файл ещё не выбран.</p><a id="drive-link" hidden target="_blank" rel="noopener noreferrer">Открыть файл в Drive</a>
 </section>
 <div id="notes" class="grid">
+  <a class="notes-back" href="#library">← Мои заметки</a>
   <button id="library-capture-back" class="secondary" type="button" hidden>Вернуть редактор в «Мои заметки»</button>
   <section id="capture"><h2>Добавить мысль</h2><label id="target" for="thought">Текст мысли</label><textarea id="thought" autocomplete="off" maxlength="3000" disabled></textarea><div class="actions"><button id="save" disabled>Добавить в Drive</button><button id="discard" class="secondary" disabled>Очистить черновик</button></div><p id="draft" class="muted meta">Черновика нет.</p><div data-receipt="thought" hidden><p class="meta" role="status"></p><button type="button" class="secondary" aria-controls="receipt-detail">Открыть запись</button> <button type="button" class="secondary" data-thought-task aria-controls="task-entry thought-task-choice">В дело</button></div></section>
   <section><h2 id="preview-title">Содержимое файла</h2><p id="fresh" class="muted meta">Файл ещё не прочитан.</p>
@@ -396,5 +399,5 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
   </div>
   <div class="actions"><button id="handoff-next" type="button" class="secondary" disabled>Следующая без ответа</button></div>
 </section>
-<footer><small>My Day · 0.31.0</small></footer>
+<footer><small>My Day · 0.32.0</small></footer>
 </main></body></html>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {chromium} from 'playwright-core';
-import {fixture, firstFile, notice, original, saved, site} from './browser.mjs';
+import {fixture, firstFile, notice, original, saved} from './browser.mjs';
 import {recordBlock} from '../web/core.js';
 
 let browser;
@@ -66,6 +66,7 @@ test('handoff copies references to the latest saved record in the active same-na
 
   const requests = [];
   page.on('request', request => requests.push(request.url()));
+  const beforeCommand = page.url();
   const command = await openCommand(page);
   const key = await page.locator('#key').inputValue();
   assertRecord(command, 'fixture-a', latest[1]);
@@ -76,7 +77,7 @@ test('handoff copies references to the latest saved record in the active same-na
   await page.locator('#handoff-status').filter({hasText: /скопирован/i}).waitFor();
   assert.deepEqual(await page.evaluate(() => window.handoffClipboard), [command]);
   assert.deepEqual(requests, []);
-  assert.equal(page.url(), site);
+  assert.equal(page.url(), beforeCommand);
   assert.equal(ctx.pages().length, 1);
   assert.equal(state.patches, 1);
   assert(!JSON.stringify(await saved(page)).includes(latest[1]));
