@@ -1,6 +1,8 @@
 import {NOW, TASKS} from './core.js?v=0.14.0';
 import {preferredFile} from './device.js?v=0.15.0';
-import {nowContext, openTasksOnDate, tasksForDate, todayTasks} from './today.js?v=0.32.0';
+import {nowContext, datedTasks, todayTasks} from './today.js?v=0.34.0';
+import {quickDates} from './task-entry.js?v=0.34.0';
+import {initCalendar, eventRows} from './calendar.js?v=0.34.0';
 
 const panels = new Map([
   [NOW, {element: document.getElementById('today-context')}],
@@ -9,8 +11,8 @@ const panels = new Map([
 const finder = document.getElementById('today-task-find');
 const query = document.getElementById('today-task-query');
 const matches = document.getElementById('today-task-matches');
-const yesterday = document.getElementById('today-yesterday');
-let localDate = '', yesterdayDate = '', timeZone = '', midnightTimer;
+const overdue = document.getElementById('overdue');
+let localDate = '', timeZone = '', midnightTimer;
 
 function folded(text) {
   return text.normalize('NFC').toLowerCase().replaceAll('ё', 'е').replace(/\s+/gu, ' ');
@@ -48,7 +50,9 @@ export function onTaskCompletion(handler) {
 }
 export function setTaskActionsEnabled(enabled) {
   actionsEnabled = enabled;
-  for (const checkbox of panels.get(TASKS).element.querySelectorAll('[data-complete], [data-reopen]')) checkbox.disabled = !enabled;
+  for (const control of document.querySelectorAll('[data-complete],[data-reopen],[data-edit-task]')) control.disabled = !enabled;
+  document.getElementById('edit-save').disabled = !enabled || Boolean(editing?.saving || editing?.stale);
+  document.getElementById('agenda-add').disabled = !enabled || !taskSource()?.canEdit;
 }
 
 function focusAfterCheckbox(source, reopen, text, confirmed) {
@@ -73,10 +77,74 @@ function focusAfterCheckbox(source, reopen, text, confirmed) {
   target.focus();
 }
 
+const dialog = document.getElementById('edit-task');
+const editText = document.getElementById('edit-text');
+const editDate = document.getElementById('edit-date');
+const feedback = document.getElementById('edit-message');
+let editing;
+quickDates(dialog, editDate);
+function closeEditor() {
+  editing = null;
+  editText.value = editDate.value = feedback.textContent = '';
+  dialog.close();
+}
+dialog.oncancel = event => {
+  if (editing?.saving) event.preventDefault();
+  else closeEditor();
+};
+document.getElementById('edit-cancel').onclick = document.getElementById('edit-close').onclick = closeEditor;
+document.getElementById('edit-form').onsubmit = async event => {
+  event.preventDefault();
+  const target = editing;
+  if (!target || !actionsEnabled || target.saving || target.stale) return;
+  const text = editText.value.trim(), due = editDate.value;
+  if (!text) { feedback.textContent = 'Введи текст дела.'; return; }
+  feedback.textContent = 'Сверяю список с Drive…';
+  target.saving = true;
+  const fields = [...dialog.querySelectorAll('button, input')];
+  for (const field of fields) field.disabled = true;
+  let saved;
+  try {
+    saved = await complete(target, false, {text, due});
+  } finally {
+    target.saving = false;
+    for (const field of fields) field.disabled = false;
+  }
+  if (editing !== target) return;
+  if (saved) { closeEditor(); return; }
+  target.stale = taskSource()?.version !== target.version || localDate !== (target.shownDay ?? target.date);
+  document.getElementById('edit-save').disabled = !actionsEnabled || target.stale;
+  feedback.textContent = target.stale ? 'Список или день изменился. Скопируй правку, закрой окно и выбери дело заново.' :
+    document.getElementById('status').textContent;
+};
+
+function addEditButton(item, entry, source) {
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.dataset.editTask = '';
+  edit.setAttribute('aria-label', 'Изменить или перенести «' + entry.text + '»');
+  edit.title = 'Изменить или перенести';
+  edit.disabled = !actionsEnabled;
+  edit.onclick = () => {
+    editing = {...source, line:entry.lineIndex};
+    editText.value = entry.text;
+    editDate.value = '';
+    document.getElementById('edit-save').disabled = !actionsEnabled;
+    feedback.textContent = entry.kind === 'bullet' ? 'Если выбрать дату, пункт станет задачей с галочкой.' :
+      'Без новой даты дело останется на месте.';
+    dialog.showModal();
+  };
+  item.append(edit);
+}
+
 function taskRow(entry, source) {
   const item = document.createElement('li');
   item.dataset.kind = entry.kind;
-  if (entry.kind === 'bullet') { item.textContent = entry.text; return item; }
+  if (entry.kind === 'bullet') {
+    item.textContent = entry.text;
+    if (source) addEditButton(item, entry, source);
+    return item;
+  }
   const label = document.createElement('label'), text = document.createElement('span');
   const checkbox = document.createElement('input');
   label.className = 'task-check';
@@ -93,12 +161,13 @@ function taskRow(entry, source) {
       event.preventDefault();
       const hadFocus = document.activeElement === checkbox;
       const confirmed = await complete(target, reopen);
-      if (hadFocus) focusAfterCheckbox(target, reopen, entry.text, confirmed);
+      if (hadFocus && !source.scheduled) focusAfterCheckbox(target, reopen, entry.text, confirmed);
     };
   }
   text.textContent = entry.text;
   label.append(checkbox, text);
   item.append(label);
+  if (source && !reopen) addEditButton(item, entry, source);
   return item;
 }
 
@@ -126,70 +195,109 @@ function completedTasks(entries, fileId, open, source) {
   return details;
 }
 
-function renderYesterday(content, sameList) {
-  const entries = content ? openTasksOnDate(content, yesterdayDate) : [];
-  if (!sameList || !entries.length) yesterday.open = false;
-  yesterday.hidden = !entries.length;
-  yesterday.querySelector('summary').textContent = entries.length ? 'Осталось со вчера · ' + entries.length : '';
-  rowsOnExpand(yesterday, entries, entry => {
-    const row = document.createElement('li');
-    row.textContent = entry.text;
+let byDate = new Map();
+function datedSource(date) {
+  const source = taskSource();
+  return source?.canEdit ? {...source, date, scheduled:true, shownDay:localDate} : null;
+}
+
+function renderOverdue(sameList) {
+  const entries = [...byDate].filter(([date]) => date < localDate).sort(([a],[b]) => b.localeCompare(a))
+    .flatMap(([date, items]) => items.filter(row => row.kind === 'open').map(row => ({...row, date})));
+  if (!sameList || !entries.length) overdue.open = false;
+  overdue.hidden = !entries.length;
+  overdue.querySelector('summary').textContent = entries.length ? 'Просрочено · ' + entries.length : '';
+  rowsOnExpand(overdue, entries, entry => {
+    const row = taskRow(entry, datedSource(entry.date));
+    const stamp = document.createElement('time');
+    stamp.dateTime = entry.date;
+    stamp.textContent = entry.date.split('-').reverse().join('.');
+    row.prepend(stamp);
     return row;
   });
 }
 
 const week = document.querySelector('#week .week');
 const agenda = document.getElementById('agenda');
-let weekOffset = 0, selectedDay = 0, weekDate, weekContent;
+let weekOffset = 0, selectedDay = 0, weekDate, selectedDate, calendar, events = [];
+export function initSchedule(clientId, add) {
+  document.getElementById('agenda-add').onclick = () => add(selectedDate);
+  calendar = initCalendar(clientId, data => {
+    events = data;
+    if (localDate) showWeek();
+  });
+  return calendar;
+}
 
-function showWeek(content, reset = false) {
-  if (reset && weekDate === localDate && weekContent === content) return;
+function showWeek() {
   if (weekDate !== localDate) {
     weekOffset = 0;
     selectedDay = 1;
   }
-  weekDate = localDate;
-  weekContent = content;
   const focused = week.contains(document.activeElement);
+  const first = new Date(localDate + 'T12:00:00');
+  first.setDate(first.getDate() + weekOffset);
+  const start = calendarDate(first);
+  if (week.dataset.start !== start || weekDate !== localDate) {
+    events = [];
+    week.dataset.start = start;
+    calendar.setWeek(start);
+  }
+  weekDate = localDate;
   week.replaceChildren();
   agenda.replaceChildren();
   for (let i = 0; i < 7; i++) {
     const offset = weekOffset + i;
-    const date = new Date(localDate + 'T12:00:00');
-    date.setDate(date.getDate() + offset);
+    const date = new Date(first);
+    date.setDate(date.getDate() + i);
     const iso = calendarDate(date);
-    const tasks = content && tasksForDate(content, iso, offset !== 0);
-    const rows = tasks?.selected ? tasks.items.filter(item => !item.undated && item.kind !== 'done') : [];
+    const rows = (byDate.get(iso) ?? []).filter(item => item.kind !== 'done');
+    const appointments = eventRows(events, iso);
     const button = document.createElement('button');
     button.className = 'day';
-    button.textContent = date.toLocaleDateString('ru-RU', {weekday: 'short'});
+    button.textContent = date.toLocaleDateString('ru-RU', {weekday:'short'});
     const number = document.createElement('strong');
     number.textContent = date.getDate();
     const marker = document.createElement('small');
-    if (rows.length) marker.className = 'dot';
+    if (rows.length || appointments.length) marker.className = 'dot';
     button.append(number, marker);
-    const label = date.toLocaleDateString('ru-RU', {day: 'numeric', month: 'long'});
-    button.setAttribute('aria-label', label + (rows.length ? ' · ' + rows.length : ''));
+    const label = date.toLocaleDateString('ru-RU', {day:'numeric', month:'long', ...(date.getFullYear() !== new Date().getFullYear() && {year:'numeric'})});
+    const count = rows.length + appointments.length;
+    button.setAttribute('aria-label', label + (count ? ' · ' + count : ''));
     button.setAttribute('aria-pressed', String(i === selectedDay));
-    button.onclick = () => { selectedDay = i; showWeek(content); };
+    button.onclick = () => { selectedDay = i; showWeek(); };
     week.append(button);
     if (i !== selectedDay) continue;
-    if (focused) button.focus({preventScroll: true});
+    selectedDate = iso;
+    if (focused) button.focus({preventScroll:true});
+    const day = iso.replaceAll('-', '');
+    const next = new Date(date);
+    next.setDate(next.getDate() + 1);
+    document.getElementById('event-add').href = 'https://calendar.google.com/calendar/render?action=TEMPLATE&dates=' +
+      day + '/' + calendarDate(next).replaceAll('-', '');
     const title = document.createElement('strong');
     title.textContent = (offset === 0 ? 'Сегодня, ' : offset === 1 ? 'Завтра, ' : '') + label;
     agenda.append(title);
+    for (const {label, title, link} of appointments) {
+      const event = document.createElement('div');
+      event.className = 'appointment';
+      const time = document.createElement('time');
+      time.textContent = label;
+      const safe = typeof link === 'string' && /^https:\/\/(?:calendar|www)\.google\.com\//i.test(link);
+      const name = document.createElement(safe ? 'a' : 'span');
+      if (safe) { name.href = link; name.target = '_blank'; name.rel = 'noopener noreferrer'; }
+      name.textContent = title;
+      event.append(time, name);
+      agenda.append(event);
+    }
     if (rows.length) {
       const list = document.createElement('ul');
-      for (const entry of rows) {
-        const item = document.createElement('li');
-        item.textContent = entry.text;
-        list.append(item);
-      }
+      const source = datedSource(iso);
+      for (const entry of rows) list.append(taskRow(entry, source));
       agenda.append(list);
-    } else {
+    } else if (!appointments.length) {
       const message = document.createElement('p');
-      message.textContent = content == null ? 'Для расписания открой To Do now.md.' :
-        'Нет открытых дел. Для плана на эту дату добавь в To Do now заголовок ## ' + iso + ' и список под ним.';
+      message.textContent = taskSource() ? 'На эту дату дел нет.' : 'Для списка дел открой To Do now.md.';
       agenda.append(message);
     }
   }
@@ -198,7 +306,7 @@ function showWeek(content, reset = false) {
 for (const [id, delta] of [['prev-week', -7], ['next-week', 7]]) {
   document.getElementById(id).onclick = () => {
     weekOffset += delta;
-    showWeek(weekContent);
+    showWeek();
   };
 }
 
@@ -214,13 +322,17 @@ function render(name, panel) {
   const keepFocus = sameList && previous.contains(document.activeElement);
   body.replaceChildren();
   if (name === TASKS) {
-    if (localDate) showWeek(error ? null : content, true);
+
     heading.textContent = 'Дела на сегодня';
     const sameSourceDay = content != null && panel.filterDate === localDate && panel.filterFile === id;
-    if (!sameSourceDay || panel.yesterdayText !== content) {
-      renderYesterday(content, sameSourceDay);
-      panel.yesterdayText = content;
+    if (!sameSourceDay || panel.scheduleContent !== content || panel.scheduleVersion !== panel.version ||
+        panel.scheduleError !== error || panel.scheduleCanEdit !== panel.canEdit) {
+      byDate = !error && content ? datedTasks(content) : new Map();
+      if (localDate) showWeek();
+      renderOverdue(sameSourceDay);
+      Object.assign(panel, {scheduleContent:content, scheduleVersion:panel.version, scheduleError:error, scheduleCanEdit:panel.canEdit});
     }
+    if (editing && (editing.fileId !== id || !content || error)) closeEditor();
     if (!sameSourceDay) {
       finder.open = false;
       panel.filterDate = localDate;
@@ -341,9 +453,6 @@ export function updateDayDate() {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (iso !== localDate || zone !== timeZone) {
     localDate = iso;
-    const previousDay = new Date(now);
-    previousDay.setDate(now.getDate() - 1);
-    yesterdayDate = calendarDate(previousDay);
     timeZone = zone;
     const date = document.getElementById('today-date');
     date.dateTime = iso;

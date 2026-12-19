@@ -1,4 +1,4 @@
-import {contentLines, firstPlanAction, noteList} from './today.js?v=0.32.0';
+import {contentLines, firstPlanAction, noteList} from './today.js?v=0.34.0';
 
 const $ = id => document.getElementById(id);
 
@@ -36,7 +36,7 @@ function preview(content, section) {
   return [text.length > 240 ? text.slice(0, 239) + '…' : text || 'Открыть заметку целиком'];
 }
 
-export function initDashboard({pick, open, detach}) {
+export function initDashboard({pick, open, detach, planIdea}) {
   document.querySelector('.hero').insertAdjacentHTML('afterbegin', scene());
   const theme = $('theme');
   function setTheme(dark) {
@@ -130,7 +130,16 @@ export function initDashboard({pick, open, detach}) {
       card.append(remove, title);
       if (section === 'ideas' && rows?.length) {
         const list = document.createElement('ul');
-        for (const row of rows) list.append(element('li', row));
+        for (const row of rows) {
+          const item = element('li', '');
+          const action = element('button', 'В дело');
+          const hint = element('small', '');
+          hint.setAttribute('role', 'status');
+          action.type = 'button';
+          action.onclick = () => planIdea(note, row, message => { hint.textContent = message; });
+          item.append(element('span', row), action, hint);
+          list.append(item);
+        }
         card.append(list);
       } else {
         const empty = rows ? 'Нет открытых пунктов списка.' : 'Нет свежих данных. Подключи Drive или обнови обзор.';
