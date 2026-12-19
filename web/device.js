@@ -26,7 +26,11 @@ export function readDraft(value, legacy = false) {
       !value.text.length || value.text.length > 3000) return null;
   const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
   if (!(typeof value.op === 'string' && uuid.test(value.op)) && (legacy || value.op !== null)) return null;
-  return {fileId: value.fileId, text: value.text, op: value.op};
+  const draft = {fileId: value.fileId, text: value.text, op: value.op};
+  if (draft.op && value.uncertain === true) draft.uncertain = true;
+  if (draft.op && typeof value.created === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value.created)
+      && Number.isFinite(Date.parse(value.created))) draft.created = value.created;
+  return draft;
 }
 
 function readTaskDraft(value) {

@@ -1,6 +1,6 @@
 import {contentLines} from './today.js?v=0.34.0';
-import {markdownSnapshot} from './drive.js?v=0.15.0';
-import {conditionalWrite, selectionError} from './conditional-write.js?v=0.16.0';
+import {markdownSnapshot} from './drive.js?v=0.41.0';
+import {conditionalWrite, selectionError} from './conditional-write.js?v=0.41.0';
 
 export const RADAR = 'Releases_Radar.md';
 export const marks = new Map([['x', 'Посмотрел'], ['-', 'Неинтересно'], ['~', 'Уже знаю']]);

@@ -40,7 +40,7 @@ test('personal device restores a not-yet-sent draft and reads the external chang
   assert.equal(state.patches, 0);
 });
 
-test('offline and lost PATCH response keep the same operation across reload and prevent duplicate writes', async t => {
+test('offline and lost PUT response keep the same operation across reload and prevent duplicate writes', async t => {
   const {open, state} = await fixture(browser, t);
   const page = await open();
   await firstFile(page, true);
@@ -56,7 +56,7 @@ test('offline and lost PATCH response keep the same operation across reload and 
   await page.locator('#save').click();
   await page.waitForFunction(() => !document.getElementById('save').disabled);
   assert.equal(state.patches, 1);
-  assert.deepEqual((await saved(page)).draft, pending);
+  assert.deepEqual((await saved(page)).draft, {...pending, uncertain:true});
   const remote = state.files.get('fixture-a');
   assert(remote.text.startsWith(original));
   remote.text = remote.text.replace(/\r?\n/g, '\r\n') + 'Изменение после доставки\r\n';
@@ -239,9 +239,10 @@ test('changed Drive version suspends the write, retry keeps the new external con
   const page = await open();
   await firstFile(page, true);
   await page.locator('#thought').fill('Дополнение');
-  let reads = 0;
-  state.onMetadata = file => {
-    if (++reads === 3) { file.version++; file.text += 'Новая внешняя строка\r\n'; }
+  state.beforeTaskWrite = file => {
+    file.version++;
+    file.text += 'Новая внешняя строка\r\n';
+    state.beforeTaskWrite = null;
   };
   await page.locator('#save').click();
   await notice(page, 'изменился перед записью');
@@ -306,7 +307,7 @@ test('readback and retry recognize only one confirmed operation after an editor 
   await firstFile(page, true);
   const file = state.files.get('fixture-a');
   await page.locator('#thought').fill('Мысль\nс продолжением');
-  // The simulated editor runs after PATCH and before the readback snapshot.
+  // The simulated editor runs after PUT and before the readback snapshot.
   state.onMetadata = () => {
     if (!state.patches) return;
     file.text = file.text.replaceAll('\r\n', '\n');
@@ -474,4 +475,42 @@ test('the Drive writer rejects both reading-only names before making any request
   for (const name of ['Now.md', 'To Do now.md']) {
     await assert.rejects(saveDraft({fileId: 'tasks'}, () => assert.fail('Unexpected Drive request'), name), /только для чтения/);
   }
+});
+
+test('a cleanup racing the PUT cannot resurrect old lines or resend a moved thought after a lost reply', async t => {
+  const {open, state,ctx} = await fixture(browser,t);
+  await ctx.clock.setFixedTime(new Date('2026-12-31T23:59:00+03:00'));
+  const page = await open();
+  page.setDefaultTimeout(7000);
+  await firstFile(page,true);
+  const file = state.files.get('fixture-a');
+  const clean = '# My Day test\n\nНезависимая мысль\n';
+  state.beforeTaskWrite = current => {
+    current.text = clean;
+    current.version++;
+    state.beforeTaskWrite = null;
+  };
+  await page.locator('#thought').fill('Завтра в 18:00');
+  await page.locator('#save').click();
+  await notice(page,'изменился перед записью');
+  const draft = (await saved(page)).draft;
+  assert.equal(draft.created,'2026-12-31T20:59:00.000Z');
+  assert.equal(file.text,clean);
+  await ctx.clock.setFixedTime(new Date('2027-01-01T00:01:00+03:00'));
+  state.loseReply = true;
+  await page.locator('#save').click();
+  await notice(page,'Проверь интернет');
+  assert.equal(file.text,clean + '\n' + recordBlock(draft));
+  assert.ok((await saved(page)).draft.uncertain);
+  file.text = clean;
+  file.version++;
+  await page.reload();
+  await page.locator('#connect').click();
+  await notice(page,'Черновик сохранён');
+  page.once('dialog',dialog => dialog.dismiss());
+  await page.locator('#save').click();
+  await notice(page,'Метка не найдена');
+  assert.equal(file.text,clean);
+  assert.equal(state.patches,1);
+  assert.equal((await saved(page)).draft.op,draft.op);
 });

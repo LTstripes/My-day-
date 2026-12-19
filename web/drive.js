@@ -1,15 +1,10 @@
-import {appendRecord, lfText, recordDelivery, supportedNote, TEST_FILE, writableNote} from './core.js?v=0.14.0';
-import {validMarkdownName} from './device.js?v=0.15.0';
+import {conditionalWrite, MAX_BYTES, SnapshotVersionChanged} from './conditional-write.js?v=0.41.0';
+export {MAX_BYTES, SnapshotVersionChanged};
+
+import {appendRecord, INBOX, recordConflictMessage, lfText, recordDelivery, supportedNote, TEST_FILE, writableNote} from './core.js?v=0.41.0';
+import {validMarkdownName} from './device.js?v=0.41.0';
 
 const FILES = 'https://www.googleapis.com/drive/v3/files/';
-const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files/';
-export const MAX_BYTES = 500000;
-
-export class SnapshotVersionChanged extends Error {
-  constructor() {
-    super('Не удалось подтвердить версию файла. Нажми «Обновить».');
-  }
-}
 
 export function driveError(status, body, operation) {
   const err = body?.error;
@@ -92,28 +87,24 @@ async function readSnapshot(id, request, expectedName, mode) {
   return {meta: after, content};
 }
 
-export async function saveDraft(draft, request, expectedName) {
+export async function saveDraft(draft, request, expectedName, retryMissing = () => false) {
   if (!writableNote(expectedName)) throw new Error('Эта заметка открывается только для чтения.');
-  const current = await snapshot(draft.fileId, request, expectedName);
+  const read = () => snapshot(draft.fileId, request, expectedName);
+  const current = await read();
   const next = appendRecord(current.content, draft);
-  if (!next.already) {
-    const bytes = new TextEncoder().encode(next.content);
-    if (bytes.length > MAX_BYTES) throw new Error('С этой записью файл превысит лимит 500 КБ.');
-    const latest = await metadata(draft.fileId, request);
-    checkFile(latest, draft.fileId, expectedName);
-    if (latest.version !== current.meta.version) throw new Error('Файл изменился перед записью. Повтори попытку.');
-    await request(UPLOAD + encodeURIComponent(draft.fileId) + '?uploadType=media', {
-      method: 'PATCH', headers: {'Content-Type': current.meta.mimeType || 'text/markdown; charset=UTF-8'}, body: bytes
-    });
+  if (next.already) return {verified:current, already:true};
+  if ((draft.uncertain || (expectedName === INBOX && !draft.created)) && !retryMissing()) {
+    throw new Error('Метка не найдена. Проверь датированную заметку после разбора. Черновик сохранён.');
   }
-  const readBack = () => snapshot(draft.fileId, request, expectedName);
-  const verified = await readBack().catch(error => {
-    if (error instanceof SnapshotVersionChanged) return readBack();
-    throw error;
-  });
-  if (recordDelivery(verified.content, draft) !== 'delivered' ||
-      (!next.already && !lfText(verified.content).startsWith(lfText(current.content)))) {
+  const {verified, changed} = await conditionalWrite(current, next.content, request, read);
+  const delivery = recordDelivery(verified.content, draft);
+  if (changed) {
+    if (delivery === 'delivered') return {verified, already:true};
+    if (delivery === 'conflict') throw new Error(recordConflictMessage);
+    throw new Error('Файл изменился перед записью. Черновик сохранён. Нажми «Проверить и повторить».');
+  }
+  if (delivery !== 'delivered' || !lfText(verified.content).startsWith(lfText(current.content))) {
     throw new Error('Не удалось подтвердить исходный текст и запись. Проверь файл перед повтором.');
   }
-  return {verified, already: next.already};
+  return {verified, already:false};
 }

@@ -1,19 +1,19 @@
-import {initDashboard} from './dashboard.js?v=0.40.0';
-import {markRelease, parseRadar, RADAR, releaseTask, WISH} from './radar.js?v=0.40.0';
-import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.14.0';
-import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.38.1';
-import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.18.1';
+import {initDashboard} from './dashboard.js?v=0.41.0';
+import {markRelease, parseRadar, RADAR, releaseTask, WISH} from './radar.js?v=0.41.0';
+import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.41.0';
+import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.41.0';
+import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.41.0';
 import {initReturnLink} from './return-link.js?v=0.20.0';
-import {initNoteReader} from './note-reader.js?v=0.40.0';
-import {saveAttention, saveView} from './save-view.js?v=0.18.0';
+import {initNoteReader} from './note-reader.js?v=0.41.0';
+import {saveAttention, saveView} from './save-view.js?v=0.41.0';
 import {attentionDate, initAttention} from './attention.js?v=0.31.0';
-import {addTask, completeTask, reopenTask, updateTask} from './complete-task.js?v=0.34.0';
-import {firstPlanAction, insertTask, noteList} from './today.js?v=0.34.0';
+import {addTask, completeTask, reopenTask, updateTask} from './complete-task.js?v=0.41.0';
+import {firstPlanAction, insertTask, noteList, activeIdeas} from './today.js?v=0.41.0';
 import {initSchedule, clearDay, dayFileFailed, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.39.0';
 import {initTaskEntry, initThoughtTransfer} from './task-entry.js?v=0.34.0';
-import {initNoteSearch} from './search-view.js?v=0.26.0';
+import {initNoteSearch} from './search-view.js?v=0.41.0';
 import {buildHandoffHistory} from './handoff.js?v=0.30.0';
-import {initReceipts, markRecord} from './receipts.js?v=0.30.0';
+import {initReceipts, markRecord} from './receipts.js?v=0.41.0';
 import {leaveForReload, prepareReload, resumeReload} from './reload.js?v=0.35.1';
 
 const CLIENT = '327713401108-rdi4uv2duskfvn8d368i2ui56uhqsulo.apps.googleusercontent.com';
@@ -414,8 +414,6 @@ function selectHandoffRecord(keepDetails = false) {
     state === 'missing' ? 'Ответа в Drive пока нет.' :
     state === 'ambiguous' ? 'Ответ в Drive не удалось однозначно подтвердить.' :
     handoff?.records.length ? 'Последнюю запись нельзя однозначно определить. Выбери запись из списка.' : '';
-  $('handoff-open').textContent = record && record.op === handoff.defaultOp ?
-    'Разобрать последнюю запись' : 'Разобрать выбранную запись';
 }
 function handoffAvailable() {
   if (session && Date.now() >= session.until) expire();
@@ -507,7 +505,7 @@ async function copyToTaskDraft(source, text, selected, feedback) {
         if (release) {
           matches = parseRadar(inbox.content).visible.some(item => item.title === source.row.title &&
             item.link === source.row.link && item.type === source.row.type);
-        } else matches = noteList(inbox.content).some(group => group.items.some(row => row.text === source.text && row.kind !== 'done'));
+        } else matches = activeIdeas(inbox.content).includes(source.text);
         if (!matches) { feedback(release ? 'Релиз изменился. Обнови обзор.' : 'Идея изменилась. Обнови обзор.'); return; }
         if (noteList(tasks.content).some(group => group.items.some(row => row.text === text))) {
           feedback('Такое дело уже есть в To Do now. Сверь список перед добавлением.');
@@ -1039,7 +1037,8 @@ function controls() {
     'В этом браузере сохраняются ограниченный ключ Picker, номер проекта, выбранные файлы и черновики мыслей и дел. При F5 My Day попробует восстановить доступ. Токен Google остаётся в памяти.' :
     'На общем компьютере оставь флажок снятым. Ключ, выбор файлов и черновики будут жить только в этой вкладке.';
   const where = personal && !storageFault ? 'Черновик сохранён на устройстве.' : 'Черновик в этой вкладке. Оставь её открытой.';
-  $('draft').textContent = !draft ? 'Черновика нет.' : where + (draft.op ?
+  $('draft').textContent = !draft ? 'Черновика нет.' : where + (draft.uncertain ?
+    ' Доставка не подтверждена. Сверь мысль с вечерним разбором перед повтором.' : draft.op ?
     ' Отправка начата. Повтор сначала проверит метку записи в том же файле.' : ' Запись ещё не отправлена.');
 }
 
@@ -2097,7 +2096,7 @@ $('save').onclick = () => run(async () => {
   const name = device.noteNames[device.activeId];
   if (!writableNote(name) || !draft?.text.trim() || draft.fileId !== device.activeId || !readAt) return;
   if (!draft.op) {
-    device.draft = {...draft, op: crypto.randomUUID(), text: draft.text.trim()};
+    device.draft = {...draft, op: crypto.randomUUID(), created: new Date().toISOString(), text: draft.text.trim()};
     if (!persist()) { device.draft = draft; return; }
     draft = device.draft;
     $('thought').value = draft.text;
@@ -2105,7 +2104,25 @@ $('save').onclick = () => run(async () => {
     return;
   }
   const current = session;
-  const {verified, already} = await saveDraft(draft, sessionRequest(current), name);
+  const send = sessionRequest(current);
+  const guarded = async (url, options) => {
+    if (options?.method !== 'PUT') return send(url, options);
+    // Persist before sending so a reload during the upload cannot silently resend a moved thought.
+    if (session !== current || device.draft !== draft) throw new Error('Настройки изменились. Проверь черновик и повтори попытку.');
+    const wasUncertain = draft.uncertain;
+    draft.uncertain = true;
+    if (!persist()) throw new Error('Не удалось сохранить состояние черновика. Запись остановлена.');
+    try { return await send(url, options); }
+    catch (error) {
+      if (!wasUncertain && error.httpStatus >= 400 && error.httpStatus < 500 && error.httpStatus !== 408) {
+        delete draft.uncertain;
+        persist();
+      }
+      throw error;
+    }
+  };
+  const {verified, already} = await saveDraft(draft, guarded, name, () =>
+    confirm('Метки в файле нет. Мысль могла попасть в датированный разбор. Ты проверил его и хочешь отправить мысль ещё раз?'));
   if (session !== current) return;
   updateSources(verified);
   showPlanResult(verified);

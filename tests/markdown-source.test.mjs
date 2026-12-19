@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {newDevice, preferredFile, readDevice, withoutSource} from '../web/device.js';
-import {INBOX, NOW, TASKS, TEST_FILE} from '../web/core.js';
+import {buildHandoffHistory} from '../web/handoff.js';
+import {searchNote} from '../web/search-match.js';
+import {INBOX, NOW, TASKS, TEST_FILE, readableNote, recordBlock} from '../web/core.js';
 import {markdownSnapshot, saveDraft, snapshot, SnapshotVersionChanged} from '../web/drive.js';
 
 const restore = data => readDevice(JSON.stringify(data));
@@ -125,7 +127,8 @@ test('a version mismatch during readback retries only reading and keeps the orig
     let content = original, writes = 0, readsAfterWrite = 0, metadataReads = 0;
     const request = async (url, options) => {
       const target = new URL(url);
-      if (options?.method === 'PATCH') {
+      if (options?.method === 'PUT') {
+        assert.equal(options.headers['If-Match'], '"version-1"');
         writes++;
         content = new TextDecoder().decode(options.body);
         return new Response();
@@ -135,7 +138,7 @@ test('a version mismatch during readback retries only reading and keeps the orig
         return new Response(content);
       }
       const version = writes ? String(2 + (stable ? Math.min(metadataReads++, 1) : metadataReads++)) : '1';
-      return Response.json({id:'chosen',name:TEST_FILE,mimeType:'text/markdown',version,capabilities:{canEdit:true}});
+      return Response.json({id:'chosen',etag:'"version-1"',name:TEST_FILE,mimeType:'text/markdown',version,capabilities:{canEdit:true}});
     };
     const saved = saveDraft(draft, request, TEST_FILE);
     if (stable) assert.equal((await saved).verified.content, content);
@@ -154,4 +157,44 @@ test('reading a template name in the generic reader does not bypass the template
   const writer = readFile(TEST_FILE, content, {before: {capabilities: {canEdit: true}}, after: {capabilities: {canEdit: true}}});
   await assert.rejects(snapshot('chosen', writer.request, TEST_FILE), /первой проверки/);
   await assert.rejects(saveDraft({fileId: 'chosen', text: 'Мысль', op}, writer.request, TEST_FILE), /первой проверки/);
+});
+
+test('timestamps stay outside thought bodies, answers, commands, reader and search when moved', () => {
+  const a = {op, text:'Завтра в 18:00', created:'2026-12-18T19:00:00.000Z'};
+  const b = {op:'a'+op.slice(1), text:'На выходных', created:'2026-12-19T09:00:00.000Z'};
+  for (const newline of ['\n','\r\n']) {
+    const moved = ('# 19 декабря\nБез метки\n' + recordBlock(a) + '\n' + recordBlock(b) +
+      '\n<!-- my-day:assistant:' + op + ' -->\nОбсудили\n\nОтдельная просьба\n').replaceAll('\n',newline);
+    const {records} = buildHandoffHistory('archive',TEST_FILE,moved);
+    assert.deepEqual(records.map(r => [r.thoughtText,r.resultState]),[[b.text,'missing'],[a.text,'saved']]);
+    assert.equal(records[1].result,'Обсудили');
+    assert.ok(records.every(r => !r.command.includes('created:')));
+    assert.doesNotMatch(readableNote(moved).text,/created:|19:00:00/);
+    assert.equal(searchNote('',moved,'2026-12-18').total,0);
+    assert.equal(buildHandoffHistory('inbox',INBOX,'Без метки').records.length,0);
+  }
+});
+
+test('inbox fails closed for missing etag, refused update or a moved old operation, and recognizes concurrent delivery', async () => {
+  const draft = {op, fileId:'chosen',text:'Вопрос', created:'2026-12-18T19:00:00.000Z'};
+  for (const scenario of ['missing','denied','moved','delivered','duplicate']) {
+    let writes = 0, body = 'Вводная\n';
+    const request = async (url,options) => {
+      if (options) {
+        assert.equal(options.method,'PUT');
+        assert.equal(options.headers['If-Match'],'"v1"');
+        writes++;
+        if (scenario === 'denied') throw Object.assign(new Error('Отказ'),{httpStatus:403});
+        body += recordBlock(draft).repeat(scenario === 'duplicate' ? 2 : 1);
+        throw Object.assign(new Error('Конфликт'),{httpStatus:412});
+      }
+      if (url.includes('alt=media')) return new Response(body);
+      return Response.json({id:'chosen',name:INBOX,version:writes?'2':'1',capabilities:{canEdit:true},
+        etag:scenario === 'missing' ? null : '"v1"'});
+    };
+    const save = saveDraft(scenario === 'moved' ? {...draft,created:undefined} : draft,request,INBOX);
+    if (scenario === 'delivered') assert.equal((await save).already,true);
+    else await assert.rejects(save,{missing:/метку версии/,denied:/Отказ/,moved:/Метка не найдена/,duplicate:/неоднозначна/}[scenario]);
+    assert.equal(writes,['missing','moved'].includes(scenario)?0:1);
+  }
 });

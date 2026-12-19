@@ -94,7 +94,13 @@ function listItem(text, includeNumbered) {
   return {kind: 'bullet', text: label};
 }
 
-export function noteList(markdown) {
+export function activeIdeas(markdown) {
+  return noteList(markdown, {skipHistory:true}).flatMap(group => group.items)
+    .filter(item => item.kind !== 'done').map(item => item.text);
+}
+
+export function noteList(markdown, {skipHistory = false} = {}) {
+  let historyDepth = 0;
   const groups = [];
   let group = {heading: '', items: []};
   for (const {text, literal} of contentLines(markdown)) {
@@ -102,8 +108,12 @@ export function noteList(markdown) {
     const heading = headingPattern.exec(text);
     if (heading) {
       group = {heading: heading[2].replace(/[ \t]+#+$/, ''), items: []};
+      if (skipHistory && (!historyDepth || heading[1].length <= historyDepth)) {
+        historyDepth = /^История(?: идей)?$/iu.test(group.heading.trim()) ? heading[1].length : 0;
+      }
       continue;
     }
+    if (historyDepth) continue;
     if (/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(text)) continue;
     const entry = listItem(text, true);
     if (!entry) continue;
