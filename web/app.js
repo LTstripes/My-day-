@@ -1,10 +1,10 @@
-import {initDashboard} from './dashboard.js?v=0.39.0';
-import {markRelease, parseRadar, RADAR, releaseTask, WISH} from './radar.js?v=0.39.0';
+import {initDashboard} from './dashboard.js?v=0.40.0';
+import {markRelease, parseRadar, RADAR, releaseTask, WISH} from './radar.js?v=0.40.0';
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.14.0';
 import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.38.1';
 import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.18.1';
 import {initReturnLink} from './return-link.js?v=0.20.0';
-import {initNoteReader} from './note-reader.js?v=0.39.0';
+import {initNoteReader} from './note-reader.js?v=0.40.0';
 import {saveAttention, saveView} from './save-view.js?v=0.18.0';
 import {attentionDate, initAttention} from './attention.js?v=0.31.0';
 import {addTask, completeTask, reopenTask, updateTask} from './complete-task.js?v=0.34.0';

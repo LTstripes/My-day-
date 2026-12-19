@@ -1,5 +1,5 @@
 import {plainSummary, contentLines, firstPlanAction, noteList} from './today.js?v=0.39.0';
-import {markLabel, marks, parseRadar, RADAR, releaseCard, WISH} from './radar.js?v=0.39.0';
+import {markLabel, marks, parseRadar, RADAR, releaseCard, WISH} from './radar.js?v=0.40.0';
 
 const $ = id => document.getElementById(id);
 
