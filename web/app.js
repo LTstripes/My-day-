@@ -1,7 +1,8 @@
-import {initDashboard} from './dashboard.js?v=0.42.0';
-import {markRelease, parseRadar, RADAR, releaseTask, WISH} from './radar.js?v=0.41.0';
+import {initDashboard} from './dashboard.js?v=0.43.0';
+import {markRelease, parseRadar, RADAR, releaseTask, WISH} from './radar.js?v=0.43.0';
+import {parseShopping, saveShopping, SHOPPING, stages} from './shopping.js?v=0.43.0';
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.41.0';
-import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.41.0';
+import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.43.0';
 import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.42.1';
 import {initReturnLink} from './return-link.js?v=0.20.0';
 import {initNoteReader} from './note-reader.js?v=0.41.0';
@@ -43,7 +44,8 @@ let returnCheck = null;
 let hiddenSince = null, overviewDue = false;
 const planReads = new Map();
 const planCards = new Map();
-let resuming = false, releaseQueue = null;
+let resuming = false;
+const cardWrites = new Map();
 const dashboard = initDashboard({
   onView(view) {
     if (view !== 'connection') loginReturn = null;
@@ -51,9 +53,25 @@ const dashboard = initDashboard({
     if (!session && !awaitingLogin && !resuming && client) connectionHint();
     else if (session && $('status').dataset.routine) routineStatus();
   },
-  pick: section => chooseFile(section === 'ideas' ? 'To Do then.md' : undefined, section),
+  pick: section => chooseFile(section === 'ideas' ? 'To Do then.md' : section === 'shopping' ? SHOPPING : undefined, section),
   open: openContextReader,
-  onRelease: changeRelease,
+  changeCard,
+  planPurchase: async (id, row) => {
+    const feedback = message => {
+      $('shopping-status').textContent = message;
+      $('shopping-status').scrollIntoView({block:'nearest'});
+    };
+    const blocker = taskDraftBlocker(taskSource());
+    if (blocker) return feedback(blocker);
+    const source = {fileId:id, name:SHOPPING, kind:'purchase', row};
+    const selected = () => ['shopping','full'].includes(document.body.dataset.view) &&
+      device.notes?.some(note => note.id === id && note.name === SHOPPING && note.section === 'shopping');
+    const action = row.stage === '#заказано' ? 'Забрать' : row.stage === '#ищу_в_москве' ? 'Проверить в Москве' : 'Купить';
+    if (await copyToTaskDraft(source, (action + ' ' + row.title).slice(0,300), selected, feedback)) {
+      taskEntry.message('Выбери дату и нажми «Добавить дело». Статус покупки останется прежним.');
+      openTaskDraft();
+    }
+  },
   planRelease: async ({id, row}) => {
     const feedback = message => { $('radar-status').textContent = message; };
     const blocker = taskDraftBlocker(taskSource());
@@ -159,6 +177,7 @@ function connectionHint() {
     ideas: 'Подключи Drive, чтобы открыть отложенные идеи.',
     projects: 'Подключи Drive, чтобы открыть карточки проектов.',
     radar: 'Подключи Drive, чтобы открыть подборку релизов и хотелки.',
+    shopping: 'Подключи Drive, чтобы открыть список покупок.',
     library: 'Подключи Drive, чтобы читать выбранные заметки.',
     notes: 'Подключи Drive, чтобы открыть мысли и ответы.'
   };
@@ -168,7 +187,7 @@ function routineStatus(message = '') {
   const bar = $('status');
   if (bar.classList.contains('error')) return;
   const view = document.body.dataset.view;
-  const specific = ['ideas','projects','week','radar'].includes(view);
+  const specific = ['ideas','projects','week','radar','shopping'].includes(view);
   status(specific ? '' : message);
   bar.dataset.routine = 'true';
 }
@@ -532,12 +551,13 @@ async function copyToTaskDraft(source, text, selected, feedback) {
   const fileId = taskSource()?.fileId;
   if (!current || !fileId || taskDraftBlocker(taskSource())) return;
   const answer = source.kind === 'answer', idea = source.kind === 'idea', release = source.kind === 'release';
+  const purchase = source.kind === 'purchase';
   const stillSelected = () => current === session && Date.now() < current.until && !storageFault &&
     navigator.onLine && !networkChanged && selected() && !device.taskDraft &&
-    (release || (idea ? device.notes?.some(note => note.id === source.fileId && note.name === source.name && note.section === 'ideas')
+    (release || purchase || (idea ? device.notes?.some(note => note.id === source.fileId && note.name === source.name && note.section === 'ideas')
       : device.noteNames[source.fileId] === source.name)) && preferredFile(device, TASKS) === fileId;
   const saved = await run(async () => {
-    feedback(release ? 'Сверяем релиз со списком…' : idea ? 'Сверяем идею со списком…' : answer ? 'Сверяем ответ и список дел с Drive…' : 'Сверяем мысль и список дел с Drive…');
+    feedback(purchase ? 'Сверяю покупку со списком дел…' : release ? 'Сверяем релиз со списком…' : idea ? 'Сверяем идею со списком…' : answer ? 'Сверяем ответ и список дел с Drive…' : 'Сверяем мысль и список дел с Drive…');
     const read = sessionRequest(current);
     const checked = (id, promise) => promise.catch(error => {
       if (current === session && error.access) applyReadError(id, error, true);
@@ -550,8 +570,11 @@ async function copyToTaskDraft(source, text, selected, feedback) {
       ]);
       if (!stillSelected()) { feedback('Источник изменился. Выбери текст снова.'); return; }
       let matches;
-      if (release || idea) {
-        if (release) {
+      if (release || idea || purchase) {
+        if (purchase) {
+          matches = parseShopping(inbox.content).rows.some(item => item.raw === source.row.raw);
+          if (!matches) { feedback('Покупка изменилась. Обнови список.'); return; }
+        } else if (release) {
           matches = parseRadar(inbox.content).visible.some(item => item.title === source.row.title &&
             item.link === source.row.link && item.type === source.row.type);
         } else matches = activeIdeas(inbox.content).includes(source.text);
@@ -830,6 +853,7 @@ async function readReader(id = device.readerId, selecting = false, expectedName,
     if (Date.now() >= current.until) { expire(); return; }
     if (!navigator.onLine || networkChanged) { reader.clear('Связь прервалась. Повтори чтение заметки.', true); return; }
     if (selecting) {
+      if (section === 'shopping') parseShopping(result.content);
       const note = {id, name: result.meta.name};
       const notes = [...(device.notes ?? [])];
       const index = notes.findIndex(other => other.id === id);
@@ -969,7 +993,7 @@ function renderAttentionEditor() {
 function updateAttentionButtons() {
   const opened = reader.opened();
   const input = $('reader-attention-date');
-  const reason = releaseQueue && opened?.meta.id === releaseQueue.id ? 'Сохраняю отметки радара…' :
+  const reason = cardWrites.has(opened?.meta.id) ? 'Сохраняю отметки…' :
     opened && !readerNote(opened.meta.id, opened.meta.name) ? 'Дата внимания доступна для файла, выбранного в «Моих заметках».' :
     opened?.meta.name === TEST_FILE ? 'Для даты внимания выбери обычную заметку Markdown.' :
     opened && !opened.meta.capabilities?.canEdit ? 'Для изменения даты нужен доступ на редактирование.' : '';
@@ -990,7 +1014,7 @@ function readerSelectionChanged() {
 function updateViewSaveButton() {
   const selected = reader.selection();
   const locked = busy || !session || Date.now() >= session.until || !navigator.onLine || storageFault;
-  const reason = releaseQueue && selected?.fileId === releaseQueue.id ? 'Сохраняю отметки радара…' :
+  const reason = cardWrites.has(selected?.fileId) ? 'Сохраняю отметки…' :
     selected && !readerNote(selected.fileId, selected.name) ? 'Вид этого источника можно переключать при чтении.' :
     selected?.name === TEST_FILE ? 'Для тестового шаблона доступно только временное переключение вида.' :
     selected && !selected.canEdit ? 'Для сохранения вида нужен доступ на редактирование.' : '';
@@ -1056,7 +1080,7 @@ function controls() {
   $('reader-pick').disabled = $('plan-pick').disabled || storageFault;
   $('reader-select').disabled = $('reader-name-filter').disabled = locked || !connected || !navigator.onLine || storageFault;
   $('radar-pick').disabled = $('reader-pick').disabled;
-  $('radar-refresh').disabled = $('reader-select').disabled || Boolean(releaseQueue);
+  $('radar-refresh').disabled = $('reader-select').disabled || device.notes?.some(n => n.name === RADAR && cardWrites.has(n.id));
   dashboard.controls($('reader-pick').disabled, $('reader-select').disabled, busy === 'text-to-task' && connected && navigator.onLine && !storageFault);
   updateNotePin();
   $('today-pinned-notes').hidden = !connected || !$('today-note-links').childElementCount;
@@ -1100,7 +1124,7 @@ function controls() {
 }
 
 function endSession() {
-  releaseQueue = null;
+  cardWrites.clear();
   clearFound();
   schedule.reset();
   startRoute = null;
@@ -1347,7 +1371,7 @@ function refreshAttention(excludedIds, failures) {
     }
   };
   // A pending writer already refreshes this file, including its attention date.
-  return attention.refresh(releaseQueue ? [...excludedIds, releaseQueue.id] : excludedIds, read);
+  return attention.refresh([...excludedIds, ...cardWrites.keys()], read);
 }
 function readOnConnect() {
   const current = session;
@@ -1395,7 +1419,7 @@ function startSession(token, until) {
   status('');
   if (loginReturn && document.body.dataset.view === 'connection') dashboard.navigate(loginReturn, true);
   if (device.activeId || device.plan || device.readerId || hasOverviewSources()) run(readOnConnect, device.activeId ? 'drive' : 'plan');
-  else if (['ideas','projects','week','radar','today','library','notes','search'].includes(document.body.dataset.view)) {
+  else if (['ideas','projects','week','radar','shopping','today','library','notes','search'].includes(document.body.dataset.view)) {
     routineStatus();
   }
   else if (firstVisit()) {
@@ -1578,7 +1602,7 @@ function chooseFile(expectedName, purpose = 'note') {
         if (action === google.picker.Action.CANCEL) return;
         const id = data[google.picker.Response.DOCUMENTS]?.[0]?.[google.picker.Document.ID];
         if (!validId(id)) { status('Google не вернул ID файла.', true); return; }
-        if (['projects', 'review', 'ideas'].includes(purpose)) {
+        if (['projects', 'review', 'ideas', 'shopping'].includes(purpose)) {
           readerReturn.clear();
           run(async () => {
             const ok = await readReader(id, true, expectedName, purpose);
@@ -1660,25 +1684,30 @@ $('source-remove').onclick = () => {
 };
 $('pick').onclick = () => chooseFile();
 // One file, one writer. Each following mark starts from the previous verified bytes.
-async function changeRelease({id, snapshot, row}, mark) {
+async function changeCard({id, snapshot, row}, mark) {
   const current = session;
+  const shopping = snapshot.meta.name === SHOPPING;
+  const name = shopping ? SHOPPING : RADAR;
+  const key = mark === 'add' ? row.category + ':' + row.title : row.lineIndex;
   const selected = () => current && session === current && !storageFault && navigator.onLine &&
-    device.notes?.some(note => note.id === id && note.name === RADAR && note.section === 'projects');
+    device.notes?.some(note => note.id === id && note.name === name && note.section === (shopping ? 'shopping' : 'projects'));
   if (!selected() || dashboard.snapshot(id) !== snapshot) return;
-  const message = $('radar-status');
-  if (releaseQueue) {
-    if (releaseQueue.id !== id || releaseQueue.snapshot.meta.version !== snapshot.meta.version) {
-      message.textContent = 'Подборка обновляется. Дождись сохранения и выбери снова.';
+  const message = $(shopping && mark !== 'add' ? 'shopping-status' : 'radar-status');
+  const active = cardWrites.get(id);
+  if (active) {
+    if (active.snapshot.meta.version !== snapshot.meta.version) {
+      message.textContent = 'Список обновляется. Дождись сохранения и выбери снова.';
       return;
     }
-    releaseQueue.jobs.set(row.lineIndex, {row, mark});
-    dashboard.pending(releaseQueue.jobs.keys());
+    active.jobs.set(key, {row, mark, message});
+    dashboard.pending(active.jobs.keys(), shopping);
     return;
   }
-  const queue = releaseQueue = {id, snapshot, jobs:new Map([[row.lineIndex, {row, mark}]])};
+  const queue = {snapshot, jobs:new Map([[key, {row, mark, message}]])};
+  cardWrites.set(id, queue);
   const send = sessionRequest(current);
   const request = (url, options) => {
-    if (queue !== releaseQueue || !selected() || !dashboard.snapshot(id) || deniedFileReads.has(id)) {
+    if (queue !== cardWrites.get(id) || !selected() || !dashboard.snapshot(id) || deniedFileReads.has(id)) {
       throw new Error('Источник или соединение изменились. Обнови обзор.');
     }
     return send(url, options);
@@ -1686,36 +1715,38 @@ async function changeRelease({id, snapshot, row}, mark) {
   try {
     controls();
     for (const [line, job] of queue.jobs) {
-      dashboard.pending(queue.jobs.keys());
-      message.textContent = 'Сохраняю отметки…';
-      const result = await markRelease(queue.snapshot, job.row, job.mark, request);
-      if (queue !== releaseQueue || !selected()) return;
+      dashboard.pending(queue.jobs.keys(), shopping);
+      job.message.textContent = shopping ? 'Сохраняю в списке покупок…' : 'Сохраняю отметки…';
+      const result = shopping ? await saveShopping(queue.snapshot, job, request) :
+        await markRelease(queue.snapshot, job.row, job.mark, request);
+      if (queue !== cardWrites.get(id) || !selected()) return;
       queue.jobs.delete(line);
       queue.snapshot = result;
       updateSources(result);
-      message.textContent = job.mark === WISH ? 'Добавлено в «Хотелки».' :
+      job.message.textContent = shopping ? (job.mark === 'add' ? 'Добавлено в «Покупки». Заказ не оформлен.' :
+        'Сохранено · ' + stages.get(job.mark)) : job.mark === WISH ? 'Добавлено в «Хотелки».' :
         !job.mark && job.row.mark === WISH ? 'Убрано из хотелок.' :
         job.mark ? 'Скрыто. Вернуть можно в списке «Скрытые».' : 'Релиз снова в подборке.';
     }
   } catch (error) {
-    if (queue !== releaseQueue || !selected()) return;
+    if (queue !== cardWrites.get(id) || !selected()) return;
     if (error.current) updateSources(error.current);
     if (error.access) applyReadError(id, error, true);
     if (current === session) {
       const reason = error.uncertain ? 'Не удалось подтвердить отметку. Обнови обзор, чтобы сверить её с Drive.' : errorMessage(error);
-      message.textContent = reason + (queue.jobs.size > 1 ? ' Остальные отметки не отправлены.' : '');
+      for (const job of queue.jobs.values()) job.message.textContent = reason + (queue.jobs.size > 1 ? ' Остальные отметки не отправлены.' : '');
     }
   } finally {
-    if (queue === releaseQueue) {
-      releaseQueue = null;
-      dashboard.pending([]);
+    if (queue === cardWrites.get(id)) {
+      cardWrites.delete(id);
+      dashboard.pending([], shopping);
       controls();
     }
   }
 }
 $('radar-refresh').onclick = () => {
   const notes = device.notes?.filter(note => note.section === 'projects' && note.name === RADAR);
-  if (notes?.length !== 1 || releaseQueue) return;
+  if (notes?.length !== 1 || cardWrites.has(notes[0].id)) return;
   run(async () => {
     const current = session, id = notes[0].id;
     $('radar-status').textContent = 'Читаю подборку из Drive…';
@@ -1790,7 +1821,7 @@ $('reader-pin-note').onclick = () => {
 function openContextReader(source, origin, fromSearch = false) {
   if (!source || $('reader-select').disabled) return;
   const page = document.body.dataset.view;
-  const returns = {ideas:'К идеям', projects:'К проектам', radar:'К радару', week:'К планам'};
+  const returns = {ideas:'К идеям', projects:'К проектам', radar:'К радару', shopping:'К покупкам', week:'К планам'};
   readerBackHash = fromSearch ? '#search' : Object.hasOwn(returns, page) ? '#' + page : '#today';
   $('reader-back').textContent = fromSearch ? 'К результату поиска' : returns[page] ?? 'К дню';
   readerReturn.remember(origin, $(fromSearch ? 'search-query' : 'today-title'));
@@ -2205,7 +2236,7 @@ $('save').onclick = () => run(async () => {
   finishDraft(already ? 'Запись уже была в Drive. Повтор подтверждён без дубля.' : 'Записано в ' + name + ' и подтверждено повторным чтением.', verified);
 });
 window.addEventListener('beforeunload', event => {
-  if (releaseQueue || ((device.draft || device.taskDraft) && (!personal || storageFault))) { event.preventDefault(); event.returnValue = true; }
+  if (cardWrites.size || ((device.draft || device.taskDraft) && (!personal || storageFault))) { event.preventDefault(); event.returnValue = true; }
 });
 function syncSelection(previous) {
   const previousSources = [preferredFile(previous, NOW), preferredFile(previous, TASKS)];
@@ -2340,7 +2371,7 @@ window.addEventListener('pagehide', event => {
 window.addEventListener('offline', () => {
   schedule.reset('Нет сети. Подключи календарь после восстановления связи.');
   networkChanged = true;
-  releaseQueue = null;
+  cardWrites.clear();
   for (const id of dayIds().filter(Boolean)) dayFileFailed(id, new TypeError(), 'Нет сети. После подключения обнови обзор.');
   clearPlans('Нет сети. После подключения обнови план или обзор.', true);
   readerAttempt = null;
@@ -2357,7 +2388,7 @@ window.addEventListener('online', () => {
 
 restore();
 if (location.hash === '#connection') showFirstSettings(true);
-else if (['#plans', '#week', '#ideas', '#projects', '#radar', '#search', '#library', '#notes', '#note-reader'].includes(location.hash)) browseAll = true;
+else if (['#plans', '#week', '#ideas', '#projects', '#radar', '#shopping', '#search', '#library', '#notes', '#note-reader'].includes(location.hash)) browseAll = true;
 listPlans();
 if (personal) prepareReload();
 const epoch = device.connectionEpoch;

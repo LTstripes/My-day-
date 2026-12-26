@@ -1,5 +1,6 @@
 import {plainSummary, contentLines, firstPlanAction, activeIdeas, validDate} from './today.js?v=0.41.0';
-import {markLabel, marks, parseRadar, RADAR, releaseCard, WISH} from './radar.js?v=0.41.0';
+import {addCover, markLabel, marks, parseRadar, RADAR, releaseCard, WISH} from './radar.js?v=0.43.0';
+import {listed, parseShopping, SHOPPING, stages} from './shopping.js?v=0.43.0';
 
 const $ = id => document.getElementById(id);
 
@@ -47,7 +48,7 @@ function preview(content, section) {
   return {truncated:text.length > 240, rows:[text.length > 240 ? text.slice(0, 239) + '…' : text || 'Открыть заметку целиком']};
 }
 
-export function initDashboard({onView, pick, open, detach, restore, retry, planIdea, planRelease, onRelease}) {
+export function initDashboard({onView, pick, open, detach, restore, retry, planIdea, planRelease, planPurchase, changeCard}) {
   document.querySelector('.hero').insertAdjacentHTML('afterbegin', scene());
   const theme = $('theme');
   function setTheme(dark) {
@@ -56,7 +57,7 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
   }
   setTheme(matchMedia('(prefers-color-scheme: dark)').matches);
   theme.onclick = () => setTheme(theme.getAttribute('aria-pressed') !== 'true');
-  const pages = ['today', 'week', 'ideas', 'projects', 'radar', 'library', 'notes', 'search', 'connection'];
+  const pages = ['today', 'week', 'ideas', 'projects', 'radar', 'shopping', 'library', 'notes', 'search', 'connection'];
   const aliases = new Map([['plans', 'week'], ['note-reader', 'library'], ['handoff-queue', 'notes']]);
   const layout = $('layout');
   function showPage() {
@@ -94,6 +95,7 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
   const hints = {
     review: 'Подключи «Последний разбор.md» один раз. После следующего разбора обнови обзор.',
     ideas: 'Отложенные идеи из списка To Do then.',
+    shopping: 'Выбери заметку «Что купить.md» на Диске. Покупки появятся здесь, а релизы можно будет добавлять кнопкой «Купить».',
     projects: 'Выбери заметку из папки Project. Можно добавить несколько проектов.'
   };
   const cards = new Map();
@@ -119,7 +121,7 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
       button.onclick = async () => {
         if (!restore(note)) return;
         await retry(note.id);
-        const target = radar ? $('radar-sources').querySelector('button') :
+        const target = section === 'shopping' ? $('shopping-refresh') : radar ? $('radar-sources').querySelector('button') :
           [...panel.querySelectorAll('.card-link')].find(b => b.dataset.source === note.id);
         target?.focus();
       };
@@ -132,6 +134,8 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
   for (const button of buttons) button.onclick = () => pick(button.dataset.section);
 
   let pending = new Set(), planning = null, marksEnabled = false;
+  let shoppingPending = new Set(), shoppingFilter = 'active';
+  const purchaseButtons = new Map();
   function updatePending() {
     for (const item of document.querySelectorAll('#radar [data-line]')) {
       const saving = pending.has(Number(item.dataset.line));
@@ -148,12 +152,149 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
     for (const button of document.querySelectorAll('[data-cards] button, #radar-sources button')) button.disabled = noOpen;
     for (const button of document.querySelectorAll('#radar-sources .detach')) button.disabled = noOpen || pending.size > 0;
     updatePending();
+    $('shopping-refresh').disabled = noOpen || shoppingPending.size > 0;
+    for (const button of $('shopping-source').querySelectorAll('button')) button.disabled = noOpen || shoppingPending.size > 0;
+    for (const select of $('shopping').querySelectorAll('select')) {
+      const saving = shoppingPending.has(Number(select.dataset.line));
+      select.disabled = noOpen || saving;
+      select.closest('article').setAttribute('aria-busy', String(saving));
+    }
+    refreshPurchaseButtons();
   }
 
   function element(tag, text) {
     const node = document.createElement(tag);
     node.textContent = text;
     return node;
+  }
+
+  function shoppingSource() {
+    const files = sources.filter(note => note.section === 'shopping' && note.name === SHOPPING);
+    return files.length === 1 ? cards.get(files[0].id)?.shopping : null;
+  }
+  function refreshPurchaseButtons() {
+    const data = shoppingSource();
+    for (const [button, row] of purchaseButtons) {
+      const existing = data && listed(data.rows, row);
+      const saving = shoppingPending.has(row.category + ':' + row.title);
+      button.textContent = saving ? 'Добавляю…' : existing ? 'В покупках →' : 'Купить';
+      button.title = existing ? 'Открыть покупки' : !data ? 'Подключить список покупок' :
+        !data.canEdit ? 'Список доступен только для чтения' : 'Добавить в Что купить.md без заказа';
+      button.setAttribute('aria-label', button.textContent + ' · ' + row.title);
+      button.disabled = saving || openDisabled || pending.has(row.lineIndex) || Boolean(data && !existing && !data.canEdit);
+    }
+  }
+
+  function displayShopping() {
+    const data = shoppingSource();
+    if (!data) return;
+    const panel = $('shopping').querySelector('[data-cards]');
+    const filter = $('shopping-filters');
+    filter.replaceChildren();
+    const search = $('shopping-search').value.trim().toLowerCase();
+    const matches = (row, stage) => stage === 'active' ? row.stage !== '#куплено' : row.stage === stage;
+    for (const [stage, label] of [['active','Все активные'], ...stages]) {
+      const count = data.rows.filter(row => matches(row, stage)).length;
+      const button = element('button', label + ' · ' + count);
+      button.setAttribute('aria-pressed', String(stage === shoppingFilter));
+      button.onclick = () => {
+        shoppingFilter = stage;
+        displayShopping();
+        filter.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+      };
+      filter.append(button);
+    }
+    const rows = data.rows.filter(row => matches(row, shoppingFilter) &&
+      [row.title, row.detail, ...row.links.map(link => link.name)].join(' ').toLowerCase().includes(search));
+    const grid = element('div', '');
+    grid.className = 'releases';
+    panel.replaceChildren();
+    if (!data.canEdit) panel.append(element('p','Список доступен только для чтения.'));
+    if (!rows.length) panel.append(element('p', search ? 'Совпадений нет.' : 'Здесь пока нет покупок.'));
+    if (shoppingFilter === '#ищу_в_москве' && rows.length) {
+      panel.append(element('p', 'По субботам Радар проверяет наличие этих товаров в Москве. Чтобы проверить сейчас, нажми «Искать в Москве» — откроется Яндекс.'));
+    }
+    panel.append(grid);
+    for (const row of rows) {
+      const item = element('article','');
+      item.dataset.category = row.category;
+      item.dataset.stage = row.stage;
+      item.dataset.purchase = row.lineIndex;
+      item.tabIndex = -1;
+      addCover(item, row);
+      const heading = element('h3', row.title);
+      item.append(element('small', stages.get(row.stage)), heading);
+      if (row.detail) item.append(element('p',row.detail));
+      const links = element('div','');
+      links.className = 'shops';
+      const targets = [...row.links];
+      if (row.stage === '#ищу_в_москве') {
+        targets.push({name:'Искать в Москве', href:'https://yandex.ru/search/?text=' + encodeURIComponent(row.title + ' купить в Москве')});
+      }
+      for (const target of targets) {
+        const link = element('a',target.name + ' ↗');
+        if (target.name === 'Искать в Москве') link.title = 'Искать эту покупку в Яндексе';
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.href = target.href;
+        if (target.name === row.title) heading.replaceChildren(link);
+        else links.append(link);
+      }
+      if (links.children.length) item.append(links);
+      const actions = element('div','');
+      if (data.canEdit) {
+        const select = element('select','');
+        select.setAttribute('aria-label','Статус · ' + row.title);
+        for (const [value, name] of stages) select.add(new Option(name, value));
+        select.value = row.stage;
+        select.dataset.line = row.lineIndex;
+        select.onchange = () => {
+          const mark = select.value;
+          select.value = row.stage;
+          changeCard({id:data.snapshot.meta.id, snapshot:data.snapshot, row}, mark);
+        };
+        actions.append(select);
+      }
+      if (row.stage !== '#куплено') {
+        const plan = element('button','В планы');
+        plan.title = 'Открыть черновик дела и выбрать дату';
+        plan.onclick = () => planPurchase(data.snapshot.meta.id, row);
+        actions.append(plan);
+      }
+      if (actions.children.length) item.append(actions);
+      grid.append(item);
+    }
+    controls(pickDisabled, openDisabled);
+  }
+  $('shopping-search').oninput = displayShopping;
+
+  function renderShopping(selected, panel) {
+    const note = selected[0], data = shoppingSource();
+    $('shopping-toolbar').hidden = !data;
+    if (!data) $('shopping-filters').replaceChildren();
+    $('shopping-status').textContent = '';
+    const footer = $('shopping-source');
+    footer.replaceChildren();
+    $('shopping-refresh').hidden = selected.length !== 1;
+    $('shopping-refresh').onclick = () => retry(note.id);
+    $('shopping').querySelector('[data-section]').hidden = selected.length === 1;
+    if (!note) {
+      shoppingFilter = 'active';
+      $('shopping-search').value = '';
+      panel.append(element('p', hints.shopping));
+    } else if (!data) {
+      panel.append(element('p', selected.length > 1 ? 'Выбери один список покупок.' :
+        cards.get(note.id)?.error || 'Читаю список покупок…'));
+    } else displayShopping();
+    if (note && selected.length === 1) {
+      const view = element('button', 'Открыть ' + SHOPPING + ' →');
+      view.onclick = () => open(note, () => footer.querySelector('button'));
+      const remove = element('button','Отвязать список');
+      remove.onclick = () => unbind(note);
+      footer.append(view, remove);
+    }
+    showUndo('shopping', panel);
+    controls(pickDisabled, openDisabled);
   }
 
   let radarFilter = 'Все';
@@ -176,6 +317,7 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
     const list = radar.querySelector('.releases');
     const history = $('radar-hidden');
     const filters = $('radar-filters');
+    purchaseButtons.clear();
     filters.replaceChildren();
     list.replaceChildren();
     history.querySelector('ul').replaceChildren();
@@ -207,7 +349,7 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
       button.setAttribute('aria-label', [label, row.title, row.type].join(' · '));
       const target = {id:files[0].id, snapshot:data.snapshot, row};
       button.onclick = async () => {
-        if (mark !== null) return onRelease(target, mark);
+        if (mark !== null) return changeCard(target, mark);
         planning = row.lineIndex;
         updatePending();
         try { await planRelease(target); }
@@ -229,6 +371,24 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
         plan.className = 'plan-release';
         plan.setAttribute('aria-describedby', 'release-help');
         buttons.append(plan);
+        const buy = element('button', 'Купить');
+        buy.className = 'buy';
+        buy.setAttribute('aria-describedby', 'release-help');
+        purchaseButtons.set(buy, row);
+        buy.onclick = () => {
+          const data = shoppingSource();
+          if (!data) return navigate('#shopping');
+          const existing = listed(data.rows, row);
+          if (!existing) return changeCard({id:data.snapshot.meta.id, snapshot:data.snapshot, row}, 'add');
+          shoppingFilter = existing.stage === '#куплено' ? existing.stage : 'active';
+          $('shopping-search').value = '';
+          displayShopping();
+          navigate('#shopping');
+          const target = $('shopping').querySelector('[data-purchase="' + existing.lineIndex + '"]');
+          target.focus({preventScroll:true});
+          target.scrollIntoView({block:'center'});
+        };
+        buttons.prepend(buy);
         if (editable) {
           const wish = row.mark === WISH;
           const toggle = action(row, wish ? '' : WISH, wish ? '♥ В хотелках' : '♡ Хочу');
@@ -283,6 +443,7 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
     const panel = $(section).querySelector('[data-cards]');
     let selected = sources.filter(note => note.section === section);
     panel.replaceChildren();
+    if (section === 'shopping') return renderShopping(selected, panel);
     if (section === 'projects') {
       renderRadar(selected);
       selected = selected.filter(note => note.name !== RADAR);
@@ -359,8 +520,12 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
   Object.keys(hints).forEach(render);
   return {
     controls, navigate,
-    pending(lines) { pending = new Set(lines); controls(pickDisabled, openDisabled); },
-    snapshot(id) { return cards.get(id)?.radar?.snapshot; },
+    pending(lines, shopping) {
+      if (shopping) shoppingPending = new Set(lines);
+      else pending = new Set(lines);
+      controls(pickDisabled, openDisabled);
+    },
+    snapshot(id) { return cards.get(id)?.radar?.snapshot ?? cards.get(id)?.shopping?.snapshot; },
     sources(notes) {
       const next = notes.filter(note => note.section);
       let undoChanged = false;
@@ -382,8 +547,15 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
       const note = sources.find(n => n.id === meta.id && n.name === meta.name);
       if (!note) return;
       const radar = note.section === 'projects' && note.name === RADAR;
-      const previous = cards.get(note.id)?.radar?.snapshot;
+      const previous = cards.get(note.id)?.radar?.snapshot ?? cards.get(note.id)?.shopping?.snapshot;
       if (previous && BigInt(previous.meta.version) > BigInt(meta.version)) return;
+      if (note.section === 'shopping') {
+        try {
+          cards.set(note.id, {shopping:{...parseShopping(content), snapshot:{meta,content}, canEdit:meta.capabilities?.canEdit === true}});
+        } catch (error) { cards.set(note.id, {error:error.message}); }
+        render(note.section);
+        return;
+      }
       cards.set(note.id, radar ? {radar:{...parseRadar(content), snapshot:{meta,content}, canEdit:meta.capabilities?.canEdit === true}} : preview(content, note.section));
       render(note.section);
     },
@@ -398,6 +570,9 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
     clear() {
       planning = null;
       pending.clear();
+      shoppingPending.clear();
+      shoppingFilter = 'active';
+      $('shopping-search').value = '';
       cards.clear();
       removed.clear();
       Object.keys(hints).forEach(render);

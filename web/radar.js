@@ -12,7 +12,7 @@ export function releaseTask(row) {
   return text.length > 300 ? text.slice(0, 298).trimEnd() + '…»' : text;
 }
 
-function category(type) {
+export function releaseCategory(type) {
   if (/^книг/iu.test(type)) return 'Книги';
   if (/^винил/iu.test(type)) return 'Винил';
   return 'Кино и сериалы';
@@ -41,11 +41,12 @@ const coverHosts = new Set([
   'm.media-amazon.com'
 ]);
 
-function coverUrl(line) {
+export function coverUrl(line, extraPaths) {
   const value = /<!-- cover: (https:\/\/[^\s<>"']{1,1024}) -->\s*$/.exec(line)?.[1];
   if (!value || !URL.canParse(value)) return null;
   const url = new URL(value);
-  if (!coverHosts.has(url.hostname) || url.port || url.username || url.password || url.hash) return null;
+  if (url.protocol !== 'https:' || url.port || url.username || url.password || url.hash) return null;
+  if (!coverHosts.has(url.hostname) && !extraPaths?.get(url.hostname)?.test(url.pathname)) return null;
   return url.href;
 }
 
@@ -66,7 +67,7 @@ export function parseRadar(content) {
     if (!match) continue;
     const [, mark = '', title, link, date, type, reason] = match;
     if (!URL.canParse(link)) continue;
-    rows.push({group, title, link, date, type, category:category(type), reason:reason.trimEnd(),
+    rows.push({group, title, link, date, type, category:releaseCategory(type), reason:reason.trimEnd(),
       cover:coverUrl(lines[lineIndex]), mark:mark.toLowerCase(), lineIndex});
   }
   // A changed date or a new source must not revive the same title and season.
@@ -82,10 +83,7 @@ export function parseRadar(content) {
   return {issue, visible, hidden, rows};
 }
 
-export function releaseCard(row, showMark = false) {
-  const item = document.createElement('article');
-  item.dataset.category = row.category;
-  if (row.mark === WISH) item.dataset.wish = '';
+export function addCover(item, row) {
   if (row.cover) {
     const zoom = document.createElement('details');
     zoom.className = 'cover';
@@ -104,6 +102,13 @@ export function releaseCard(row, showMark = false) {
     zoom.append(toggle);
     item.append(zoom);
   }
+}
+
+export function releaseCard(row, showMark = false) {
+  const item = document.createElement('article');
+  item.dataset.category = row.category;
+  if (row.mark === WISH) item.dataset.wish = '';
+  addCover(item, row);
   const info = document.createElement('small');
   const status = showMark && row.mark ? (row.mark === WISH ? '♥ В хотелках' : markLabel(row, row.mark)) : '';
   info.textContent = [row.date, row.type, status].filter(Boolean).join(' · ');
