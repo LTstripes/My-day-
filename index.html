@@ -71,7 +71,7 @@ footer { margin-top:20px; font-size:.85rem; }
   .connection-bar:has(#connect[data-connected]) .status:not(.error) { border:0; padding:0; font-size:.9rem; }
   #today .day-grid { margin-top:14px; }
 }
-body.first-visit :is(.capture-pill,#today,#plans,#search,#library,#notes,#radar-page),
+body.first-visit :is(.capture-pill,#today,#plans,#search,#library,#notes,#radar-page,#shopping),
 body.first-visit:not(.show-setup) #connection { display:none; }
 #calendar-option { font-size:14px; min-height:32px; line-height:1.4 }
 #calendar-option input { accent-color:var(--green); flex-shrink:0; width:17px; height:17px }
@@ -130,12 +130,12 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
 }
 </style>
 <link rel="icon" type="image/svg+xml" href="./web/favicon.svg">
-<link rel="stylesheet" href="./web/dashboard.css?v=0.42.0">
-<script type="module" src="./web/app.js?v=0.42.1"></script>
+<link rel="stylesheet" href="./web/dashboard.css?v=0.43.0">
+<script type="module" src="./web/app.js?v=0.43.0"></script>
 </head><body class="first-visit"><main>
 <header id="page-menu">
   <a class="brand" href="#today"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M6 24a14 14 0 0 1 28 0Z" fill="#eba953"/><path d="M2 24q10-7 21 0t15-2Q33 35 20 35T2 24Z" fill="currentColor"/><path d="M5 28q9-5 18 0t12 0" stroke="white" stroke-width="1.7"/><path d="M20 6V2M9 9 7 6M31 9l2-3" stroke="#d3933f" stroke-width="2" stroke-linecap="round"/></svg>My Day</a>
-  <nav aria-label="Разделы страницы"><a href="#today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Сегодня</a><a href="#week"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h3m4 0h2"/></svg>Планы</a><a href="#ideas"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-3-4-3.5-4-8a7 7 0 1 1 14 0c0 4.5-4 5-4 8ZM10 21h4"/></svg>Идеи</a><a href="#projects"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>Проекты</a><a href="#radar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><path d="M12 12 20 4"/><circle cx="12" cy="12" r="1"/></svg>Радар</a><a href="#library"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4m-4 5h4m-4 5h4m4-9h5m-5 4h5"/></svg>Заметки</a></nav>
+  <nav aria-label="Разделы страницы"><a href="#today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Сегодня</a><a href="#week"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h3m4 0h2"/></svg>Планы</a><a href="#ideas"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-3-4-3.5-4-8a7 7 0 1 1 14 0c0 4.5-4 5-4 8ZM10 21h4"/></svg>Идеи</a><a href="#projects"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>Проекты</a><a href="#radar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><path d="M12 12 20 4"/><circle cx="12" cy="12" r="1"/></svg>Радар</a><a href="#shopping"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l2 14H3L5 7ZM8 10V6a4 4 0 0 1 8 0v4"/></svg>Покупки</a><a href="#library"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4m-4 5h4m-4 5h4m4-9h5m-5 4h5"/></svg>Заметки</a></nav>
   <div class="tools">
     <a href="#search" aria-label="Поиск"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg></a>
     <button id="theme" aria-label="Тёмная тема" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14A9 9 0 1 1 10 3.5 8 8 0 0 0 20.5 14Z"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
@@ -310,12 +310,25 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
   <p id="radar-status" role="status" class="meta muted"></p>
   <div id="radar" hidden>
     <p id="radar-issue" class="meta muted"></p>
-    <p id="release-help" class="meta muted">♥ — отметка без даты. Нажми ещё раз, чтобы снять. «В планы» откроет черновик. Релиз останется здесь, дело появится после подтверждения.</p>
+    <p id="release-help" class="meta muted">«Хочу» — отметка в Радаре. «Купить» добавит в список покупок без заказа. «В планы» откроет черновик дела.</p>
     <div id="radar-filters" role="group" aria-label="Что показать"></div>
     <div class="releases"></div>
     <details id="radar-hidden" hidden><summary></summary><ul></ul></details>
   </div>
   <div id="radar-sources" class="actions"></div>
+</section>
+<section id="shopping" aria-labelledby="shopping-title">
+  <div class="source-head"><h2 id="shopping-title">Покупки</h2>
+    <button type="button" data-section="shopping" disabled>Выбрать Список.md</button>
+    <button id="shopping-refresh" type="button" class="secondary" hidden disabled>Обновить список</button>
+  </div>
+  <p id="shopping-status" role="status" class="meta"></p>
+  <div id="shopping-toolbar" hidden>
+    <div id="shopping-filters" role="group" aria-label="Отобрать по статусу"></div>
+    <input id="shopping-search" type="search" aria-label="Найти покупку" placeholder="Найти покупку" autocomplete="off">
+  </div>
+  <div data-cards></div>
+  <div class="source-foot" id="shopping-source"></div>
 </section>
 <section id="library"><div class="source-head"><h2>Мои заметки</h2><a href="#notes">Мысли и ответы →</a></div>
   <article id="note-reader" aria-labelledby="reader-title">
@@ -456,5 +469,5 @@ button.quiet-button { background:transparent; color:var(--accent); padding:4px 0
     <div class="actions"><button id="edit-save" type="submit">Сохранить</button><button class="secondary" id="edit-cancel" type="button">Отмена</button></div>
   </form>
 </dialog>
-<footer><small>My Day · 0.42.1</small></footer>
+<footer><small>My Day · 0.43.0</small></footer>
 </main></body></html>

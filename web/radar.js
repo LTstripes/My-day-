@@ -41,7 +41,7 @@ const coverHosts = new Set([
   'm.media-amazon.com'
 ]);
 
-function coverUrl(line) {
+export function coverUrl(line) {
   const value = /<!-- cover: (https:\/\/[^\s<>"']{1,1024}) -->\s*$/.exec(line)?.[1];
   if (!value || !URL.canParse(value)) return null;
   const url = new URL(value);
@@ -82,10 +82,7 @@ export function parseRadar(content) {
   return {issue, visible, hidden, rows};
 }
 
-export function releaseCard(row, showMark = false) {
-  const item = document.createElement('article');
-  item.dataset.category = row.category;
-  if (row.mark === WISH) item.dataset.wish = '';
+export function addCover(item, row) {
   if (row.cover) {
     const zoom = document.createElement('details');
     zoom.className = 'cover';
@@ -104,6 +101,13 @@ export function releaseCard(row, showMark = false) {
     zoom.append(toggle);
     item.append(zoom);
   }
+}
+
+export function releaseCard(row, showMark = false) {
+  const item = document.createElement('article');
+  item.dataset.category = row.category;
+  if (row.mark === WISH) item.dataset.wish = '';
+  addCover(item, row);
   const info = document.createElement('small');
   const status = showMark && row.mark ? (row.mark === WISH ? '♥ В хотелках' : markLabel(row, row.mark)) : '';
   info.textContent = [row.date, row.type, status].filter(Boolean).join(' · ');
