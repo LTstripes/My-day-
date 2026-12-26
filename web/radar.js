@@ -12,7 +12,7 @@ export function releaseTask(row) {
   return text.length > 300 ? text.slice(0, 298).trimEnd() + '…»' : text;
 }
 
-function category(type) {
+export function releaseCategory(type) {
   if (/^книг/iu.test(type)) return 'Книги';
   if (/^винил/iu.test(type)) return 'Винил';
   return 'Кино и сериалы';
@@ -66,7 +66,7 @@ export function parseRadar(content) {
     if (!match) continue;
     const [, mark = '', title, link, date, type, reason] = match;
     if (!URL.canParse(link)) continue;
-    rows.push({group, title, link, date, type, category:category(type), reason:reason.trimEnd(),
+    rows.push({group, title, link, date, type, category:releaseCategory(type), reason:reason.trimEnd(),
       cover:coverUrl(lines[lineIndex]), mark:mark.toLowerCase(), lineIndex});
   }
   // A changed date or a new source must not revive the same title and season.

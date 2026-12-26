@@ -40,6 +40,10 @@ test('shopping tags round trip without touching indentation, links, examples, or
   assert.equal(changeShopping(both,{row:movie,mark:'add'}),both);
   assert.equal(changeShopping(both,{row:{...book,link:'https://example.org/new'},mark:'add'}),both);
   assert.equal(parseShopping(both).rows.length,2);
+  const bare = '- Маяк\n' + shoppingTail;
+  assert.ok(!listed(parseShopping(bare).rows, movie));
+  const lower = changeShopping(bare,{row:{...book,type:'книга'},mark:'add'});
+  assert.ok(listed(parseShopping(lower).rows, book));
 });
 
 test('a move preserves unrelated Markdown and the operation, including when a retry lands on another date', () => {

@@ -1,7 +1,7 @@
 import {contentLines} from './today.js?v=0.41.0';
 import {markdownSnapshot} from './drive.js?v=0.42.1';
 import {conditionalWrite, selectionError} from './conditional-write.js?v=0.41.0';
-import {coverUrl} from './radar.js?v=0.43.0';
+import {coverUrl, releaseCategory} from './radar.js?v=0.43.0';
 
 export const SHOPPING = 'Список.md';
 export const stages = new Map([
@@ -57,9 +57,8 @@ export function parseShopping(content) {
     if (!description) continue;
     const release = /^\[([^\]]+)\]\(https:\/\/[^\s)]+\) · (.+) · (?:\d\d\.)?\d\d\.\d{4}$/.exec(clean);
     const title = release?.[1] || description.split(/\s+\(~|,\s+(?=.{48})/u)[0];
-    const type = release?.[2] || '';
-    const category = type.startsWith('Книг') ? 'Книги' :
-      /винил|(?:\d+x?)?LP\b|OST\b/iu.test(type || title) ? 'Винил' : type ? 'Кино и сериалы' : 'Покупки';
+    const category = release ? releaseCategory(release[2]) :
+      /винил|(?:\d+x?)?LP\b|OST\b/iu.test(title) ? 'Винил' : 'Покупки';
     rows.push({lineIndex, raw, title, stage, label, category, links, cover:coverUrl(raw), release:Boolean(release),
       detail:description.slice(title.length).replace(/^[ ,·]+/, '')});
   }
@@ -68,9 +67,11 @@ export function parseShopping(content) {
 }
 
 export function listed(rows, release) {
-  return rows.find(row => key(row.title) === key(release.title) &&
-    (row.release ? row.category === release.category :
-      !row.links.length || row.links.some(link => link.href === new URL(release.link).href)));
+  // A bare title may refer to a different book, film or pressing.
+  const title = key(release.title);
+  return rows.find(row => key(row.title) === title &&
+    (row.release || !row.links.length ? row.category === release.category :
+      row.links.some(link => link.href === new URL(release.link).href)));
 }
 
 export function changeShopping(content, {row, mark}) {
