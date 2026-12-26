@@ -44,6 +44,14 @@ test('shopping tags round trip without touching indentation, links, examples, or
   assert.ok(!listed(parseShopping(bare).rows, movie));
   const lower = changeShopping(bare,{row:{...book,type:'книга'},mark:'add'});
   assert.ok(listed(parseShopping(lower).rows, book));
+  const photo = 'https://is1-ssl.mzstatic.com/image/thumb/example.jpg';
+  const monitored = '-  Винил #ищу_в_москве <!-- cover: ' + photo + ' -->  \r\n' + shoppingTail;
+  const tracked = parseShopping(monitored).rows[0];
+  assert.equal(tracked.cover,photo);
+  assert.equal(tracked.stage,'#ищу_в_москве');
+  assert.equal(changeShopping(monitored,{row:tracked,mark:'#заказано'}),monitored.replace('#ищу_в_москве','#заказано'));
+  assert.equal(parseShopping(monitored.replace('/image/thumb/', '/private/')).rows[0].cover,null);
+  assert.equal(parseShopping(monitored.replace('.com/', '.com.example.org/')).rows[0].cover,null);
 });
 
 test('a move preserves unrelated Markdown and the operation, including when a retry lands on another date', () => {
@@ -103,10 +111,10 @@ test('buy links a list by choice, keeps wishes independent, and plans a pickup w
   const buy = page.getByRole('button',{name:'Купить · Весна'});
   await buy.click();
   const pickList = '[data-section=shopping]';
-  await pick(pickList, 'wrong', 'Список.md', '- Совсем другой список');
+  await pick(pickList, 'wrong', 'Что купить.md', '- Совсем другой список');
   await page.locator('#shopping [data-cards]').filter({hasText:'Как помогать'}).waitFor();
   assert.ok(!(await saved(page)).notes.some(note => note.id === 'wrong'));
-  const list = await pick(pickList,'list','Список.md',shoppingNote);
+  const list = await pick(pickList,'list','Что купить.md',shoppingNote);
   assert.equal(state.patches,0);
   await go('radar');
   await page.getByRole('button',{name:'Хочу · Весна'}).click();
@@ -152,7 +160,7 @@ test('buy links a list by choice, keeps wishes independent, and plans a pickup w
 test('buy serializes fast clicks, verifies a lost reply and rejects a competing edit or read-only list', async t => {
   const {page,state,go,pick,ctx} = await setup(t);
   await go('shopping');
-  const list = await pick('[data-section=shopping]','list','Список.md',shoppingNote);
+  const list = await pick('[data-section=shopping]','list','Что купить.md',shoppingNote);
   await go('radar');
   const radar = await pick('#radar-pick','release-list','Releases_Radar.md',edition);
   const buy = page.getByRole('button',{name:'Купить · Весна'});

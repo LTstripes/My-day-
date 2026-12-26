@@ -69,7 +69,7 @@ function markdownSources(records, withSections = false) {
     if (validId(entry?.id) && validMarkdownName(entry.name)) {
       const note = {id: entry.id, name: entry.name};
       if (withSections && (['projects', 'review'].includes(entry.section) ||
-          (entry.section === 'shopping' && entry.name === 'Список.md') ||
+          (entry.section === 'shopping' && entry.name === 'Что купить.md') ||
           (entry.section === 'ideas' && entry.name === 'To Do then.md'))) note.section = entry.section;
       sources.set(entry.id, note);
     }

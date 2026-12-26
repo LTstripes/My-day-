@@ -95,7 +95,7 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
   const hints = {
     review: 'Подключи «Последний разбор.md» один раз. После следующего разбора обнови обзор.',
     ideas: 'Отложенные идеи из списка To Do then.',
-    shopping: 'Выбери заметку «Список.md» из папки Me. Покупки появятся здесь, а релизы можно будет добавлять кнопкой «Купить».',
+    shopping: 'Выбери заметку «Что купить.md» на Диске. Покупки появятся здесь, а релизы можно будет добавлять кнопкой «Купить».',
     projects: 'Выбери заметку из папки Project. Можно добавить несколько проектов.'
   };
   const cards = new Map();
@@ -179,7 +179,7 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
       const saving = shoppingPending.has(row.category + ':' + row.title);
       button.textContent = saving ? 'Добавляю…' : existing ? 'В покупках →' : 'Купить';
       button.title = existing ? 'Открыть покупки' : !data ? 'Подключить список покупок' :
-        !data.canEdit ? 'Список доступен только для чтения' : 'Добавить в Список.md без заказа';
+        !data.canEdit ? 'Список доступен только для чтения' : 'Добавить в Что купить.md без заказа';
       button.setAttribute('aria-label', button.textContent + ' · ' + row.title);
       button.disabled = saving || openDisabled || pending.has(row.lineIndex) || Boolean(data && !existing && !data.canEdit);
     }
@@ -212,7 +212,7 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
     if (!data.canEdit) panel.append(element('p','Список доступен только для чтения.'));
     if (!rows.length) panel.append(element('p', search ? 'Совпадений нет.' : 'Здесь пока нет покупок.'));
     if (shoppingFilter === '#ищу_в_москве' && rows.length) {
-      panel.append(element('p', 'По нажатию «Искать в Москве» откроется Яндекс с названием покупки. Сайт сам не проверяет наличие.'));
+      panel.append(element('p', 'По субботам Радар проверяет наличие этих товаров в Москве. Чтобы проверить сейчас, нажми «Искать в Москве» — откроется Яндекс.'));
     }
     panel.append(grid);
     for (const row of rows) {

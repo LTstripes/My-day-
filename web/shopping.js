@@ -3,7 +3,19 @@ import {markdownSnapshot} from './drive.js?v=0.42.1';
 import {conditionalWrite, selectionError} from './conditional-write.js?v=0.41.0';
 import {coverUrl, releaseCategory} from './radar.js?v=0.43.0';
 
-export const SHOPPING = 'Список.md';
+export const SHOPPING = 'Что купить.md';
+// Keep product photo sources separate from the Radar feed.
+const photos = new Map([
+  ['images.samsung.com', /^\/is\/image\/samsung\//],
+  ['is1-ssl.mzstatic.com', /^\/image\/thumb\//],
+  ['www.audiophonics.fr', /^\/\d+-big_default\//],
+  ['coravin.msk.ru', /^\/wp-content\/uploads\//],
+  ['cdn.insales-shop.ru', /^\/images\/products\//],
+  ['resource.xreal.com', /^\/www-xreal-com\/images\//],
+  ['www.ikea.com', /^\/[a-z]{2}\/[a-z]{2}\/images\/products\//],
+  ['msk.tishina.shop', /^\/upload\/iblock\//],
+  ['www.anime-oz.com', /^\/assets\/full\//]
+]);
 export const stages = new Map([
   ['', 'Выбираю'], ['#ищу_в_москве', 'Ищу в Москве'], ['#отложено', 'Отложено'],
   ['#заказано', 'Заказано'], ['#куплено', 'Куплено']
@@ -59,10 +71,10 @@ export function parseShopping(content) {
     const title = release?.[1] || description.split(/\s+\(~|,\s+(?=.{48})/u)[0];
     const category = release ? releaseCategory(release[2]) :
       /винил|(?:\d+x?)?LP\b|OST\b/iu.test(title) ? 'Винил' : 'Покупки';
-    rows.push({lineIndex, raw, title, stage, label, category, links, cover:coverUrl(raw), release:Boolean(release),
+    rows.push({lineIndex, raw, title, stage, label, category, links, cover:coverUrl(raw, photos), release:Boolean(release),
       detail:description.slice(title.length).replace(/^[ ,·]+/, '')});
   }
-  if (at === undefined) throw new Error('Выбери Список.md с разделом «Как помогать с покупками».');
+  if (at === undefined) throw new Error('Выбери Что купить.md с разделом «Как помогать с покупками».');
   return {rows, at};
 }
 

@@ -41,11 +41,12 @@ const coverHosts = new Set([
   'm.media-amazon.com'
 ]);
 
-export function coverUrl(line) {
+export function coverUrl(line, extraPaths) {
   const value = /<!-- cover: (https:\/\/[^\s<>"']{1,1024}) -->\s*$/.exec(line)?.[1];
   if (!value || !URL.canParse(value)) return null;
   const url = new URL(value);
-  if (!coverHosts.has(url.hostname) || url.port || url.username || url.password || url.hash) return null;
+  if (url.protocol !== 'https:' || url.port || url.username || url.password || url.hash) return null;
+  if (!coverHosts.has(url.hostname) && !extraPaths?.get(url.hostname)?.test(url.pathname)) return null;
   return url.href;
 }
 
