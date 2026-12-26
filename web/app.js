@@ -1688,7 +1688,7 @@ async function changeCard({id, snapshot, row}, mark) {
   const current = session;
   const shopping = snapshot.meta.name === SHOPPING;
   const name = shopping ? SHOPPING : RADAR;
-  const key = mark === 'add' ? row.title : row.lineIndex;
+  const key = mark === 'add' ? row.category + ':' + row.title : row.lineIndex;
   const selected = () => current && session === current && !storageFault && navigator.onLine &&
     device.notes?.some(note => note.id === id && note.name === name && note.section === (shopping ? 'shopping' : 'projects'));
   if (!selected() || dashboard.snapshot(id) !== snapshot) return;

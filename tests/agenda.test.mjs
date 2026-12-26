@@ -4,11 +4,43 @@ import {chromium} from 'playwright-core';
 import {fixture, firstFile, saved, clickInMenu} from './browser.mjs';
 import {eventRows} from '../web/calendar.js';
 import {reviewPreview} from '../web/dashboard.js';
+import {changeShopping, listed, parseShopping} from '../web/shopping.js';
 import {activeIdeas, noteList, insertTask, reviseTask, taskDelivery, todayTasks} from '../web/today.js';
 
 let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
+
+const shoppingTail = '## Как помогать с покупками\r\n- Это правило, а не покупка.\r\n';
+const shoppingNote = '\uFEFFПодарки\r\n-  **Часы** [Магазин](https://example.org/shop) или https://example.org/other  \r\n' +
+  '  - Уточнить размер\r\n- [x] Карандаши\r\n- Кофейник #заказано\r\n' + shoppingTail;
+const cover = '<!-- cover: https://store.rhino.com/test.jpg -->';
+const edition = '# Радар релизов · 18.12.2026\n## Скоро\n- [Весна · 2LP](https://example.org/album) · 02.2027 · Винил · Новая запись ' + cover +
+  '\n- [Чайная](https://example.org/book) · 18.01.2027 · Книга · Детектив';
+
+test('shopping tags round trip without touching indentation, links, examples, or instructions', () => {
+  const content = shoppingNote.replace('#заказано','#заказано <!-- комментарий -->')
+    .replace(shoppingTail, '- - -\r\n* * *\r\n- Чай <!-- личное #куплено\r\n-->\r\n~~~\r\n- Демо\r\n~~~\r\n' + shoppingTail);
+  const {rows} = parseShopping(content);
+  assert.equal(rows.length,3);
+  assert.equal(rows[0].links.length,2);
+  assert.equal(rows[1].stage,'#куплено');
+  assert.equal(rows[2].stage,'#заказано');
+  assert.equal(changeShopping(content,{row:rows[2],mark:'#отложено'}),content.replace('#заказано','#отложено'));
+  const tagged = changeShopping(content,{row:rows[0],mark:'#отложено'});
+  assert.equal(tagged,content.replace('/other  ','/other #отложено  '));
+  assert.equal(changeShopping(tagged,{row:parseShopping(tagged).rows[0],mark:''}),content);
+  assert.throws(() => parseShopping(content + shoppingTail),/два раздела/);
+  assert.throws(() => parseShopping('- Другая заметка'),/Выбери/);
+  const book = {title:'Маяк', link:'https://example.org/book', type:'Книга', category:'Книги', date:'01.2027'};
+  const movie = {...book, type:'Кино',category:'Кино и сериалы',link:'https://example.org/movie'};
+  const sameName = '- [Маяк](https://example.org/movie)\n' + shoppingTail;
+  assert.ok(!listed(parseShopping(sameName).rows,book));
+  const both = changeShopping(sameName,{row:book,mark:'add'});
+  assert.equal(changeShopping(both,{row:movie,mark:'add'}),both);
+  assert.equal(changeShopping(both,{row:{...book,link:'https://example.org/new'},mark:'add'}),both);
+  assert.equal(parseShopping(both).rows.length,2);
+});
 
 test('a move preserves unrelated Markdown and the operation, including when a retry lands on another date', () => {
   const draft = {op:'01234567-0123-0123-0123-123456789abc', text:'Музей', due:'2026-12-19', date:'2026-12-18'};
@@ -57,6 +89,109 @@ async function setup(t) {
     '- Книга\n## 2026-12-17\n- [ ] Разобрать почту\n## 2026-12-20\n- [ ] Поездка\n');
   return {page, ctx, go, pick, tasks, state};
 }
+
+test('buy links a list by choice, keeps wishes independent, and plans a pickup without creating an order', async t => {
+  const {page,ctx,state,go,pick,tasks} = await setup(t);
+  await ctx.route('https://store.rhino.com/**', route => route.fulfill({contentType:'image/svg+xml',
+    body:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="90"><rect width="80" height="90"/></svg>'}));
+  await go('radar');
+  const radar = await pick('#radar-pick','release-list','Releases_Radar.md',edition);
+  const buy = page.getByRole('button',{name:'Купить · Весна'});
+  await buy.click();
+  const pickList = '[data-section=shopping]';
+  await pick(pickList, 'wrong', 'Список.md', '- Совсем другой список');
+  await page.locator('#shopping [data-cards]').filter({hasText:'Как помогать'}).waitFor();
+  assert.ok(!(await saved(page)).notes.some(note => note.id === 'wrong'));
+  const list = await pick(pickList,'list','Список.md',shoppingNote);
+  assert.equal(state.patches,0);
+  await go('radar');
+  await page.getByRole('button',{name:'Хочу · Весна'}).click();
+  await page.getByRole('button',{name:'В хотелках · Весна'}).waitFor();
+  assert.equal(list.text,shoppingNote);
+  const wish = radar.text;
+  await buy.click();
+  await page.getByRole('button',{name:'В покупках → · Весна'}).click();
+  const active = page.locator('#shopping article');
+  const album = active.filter({hasText:'Весна'});
+  assert.equal(await album.count(),1);
+  assert.equal(await album.locator('img').getAttribute('src'),'https://store.rhino.com/test.jpg');
+  const added = '- [Весна · 2LP](https://example.org/album) · Винил · 02.2027';
+  assert.equal(list.text,shoppingNote.replace(shoppingTail,added + ' ' + cover + '\r\n' + shoppingTail));
+  await album.locator('select').selectOption('#заказано');
+  await page.locator('#shopping-status').filter({hasText:'Сохранено'}).waitFor();
+  assert.ok(list.text.includes(added + ' #заказано ' + cover));
+  await page.locator('#shopping-filters button').filter({hasText:'Заказано'}).click();
+  await album.getByRole('button',{name:'В планы'}).click();
+  await page.locator('#task-text').waitFor();
+  assert.equal((await saved(page)).taskDraft.text,'Забрать Весна · 2LP');
+  assert.equal(tasks.version,1);
+  assert.equal(radar.text,wish);
+  assert.equal(state.patches,3);
+  await go('shopping');
+  await page.reload();
+  await page.locator('#connect').click();
+  await page.getByRole('heading',{name:'Весна · 2LP'}).waitFor();
+  assert.equal(await active.count(),3);
+  assert.equal(await page.locator('#shopping').getByText('Карандаши').count(),0);
+  await page.getByRole('button',{name:'Куплено · 1'}).click();
+  await active.locator('select').selectOption('#ищу_в_москве');
+  const find = page.locator('#shopping a').filter({hasText:'Искать в Москве'});
+  await page.getByRole('button',{name:/Ищу в Москве · 1/}).click();
+  assert.equal(new URL(await find.getAttribute('href')).searchParams.get('text'),'Карандаши купить в Москве');
+  assert.ok(list.text.includes('- [ ] Карандаши #ищу_в_москве'));
+  await go('connection');
+  await page.locator('#disconnect').click();
+  assert.equal(await active.count(),0);
+  assert.equal(await page.locator('#shopping-search').inputValue(),'');
+});
+
+test('buy serializes fast clicks, verifies a lost reply and rejects a competing edit or read-only list', async t => {
+  const {page,state,go,pick,ctx} = await setup(t);
+  await go('shopping');
+  const list = await pick('[data-section=shopping]','list','Список.md',shoppingNote);
+  await go('radar');
+  const radar = await pick('#radar-pick','release-list','Releases_Radar.md',edition);
+  const buy = page.getByRole('button',{name:'Купить · Весна'});
+  state.loseReply = true;
+  await buy.click();
+  await page.locator('#radar-status').filter({hasText:'подтвердить'}).waitFor();
+  await buy.click();
+  await page.getByRole('button',{name:'В покупках → · Весна'}).waitFor();
+  assert.equal(state.patches,1);
+  assert.equal(list.text.split('Весна').length,2);
+  state.beforeTaskWrite = file => { file.text += '\r\nИз Obsidian'; file.version++; file.canEdit = false; };
+  const book = page.getByRole('button',{name:'Купить · Чайная'});
+  await book.click();
+  await page.locator('#radar-status').filter({hasText:'Список изменился'}).waitFor();
+  assert.ok(await book.isDisabled());
+  assert.equal(radar.text,edition);
+  assert.equal(state.patches,1);
+  assert.ok(list.text.endsWith('Из Obsidian'));
+  list.canEdit = true;
+  list.text = shoppingNote;
+  list.version++;
+  delete state.beforeTaskWrite;
+  await go('shopping');
+  await page.locator('#shopping-refresh').click();
+  await go('radar');
+  let resume;
+  const hold = new Promise(resolve => { resume = resolve; });
+  await ctx.route('**/upload/drive/v2/files/list*', async route => {
+    if (route.request().method() === 'PUT') await hold;
+    await route.fallback();
+  });
+  try {
+    await buy.click();
+    await book.click();
+    await go('shopping');
+    assert.equal(state.patches,1);
+  } finally { resume(); }
+  await page.getByRole('heading',{name:'Чайная'}).waitFor();
+  assert.equal(state.patches,3);
+  assert.equal(list.text.split('Весна').length,2);
+  assert.equal(list.text.split('Чайная').length,2);
+  assert.equal(radar.text,edition);
+});
 
 test('idea becomes a dated draft and can be completed on the week without altering its source', async t => {
   const {page, go, pick, tasks} = await setup(t);
@@ -358,7 +493,8 @@ test('radar refuses a concurrent update and honours read-only access', async t =
   await page.locator('#radar-status').filter({hasText:'Радар изменился'}).waitFor();
   assert.equal(file.text, sample + '\r\nПравка из Obsidian');
   assert.equal(state.patches,0);
-  assert.equal(await page.locator('#radar button:not(.plan-release)').count(),0);
+  assert.equal(await page.locator('#radar button:not(.plan-release):not(.buy)').count(),0);
+  assert.equal(await page.locator('#radar button.buy').count(),2);
   await page.getByRole('button',{name:'В планы · Маяк'}).click();
   await page.locator('#task-text').waitFor();
   assert.equal((await saved(page)).taskDraft.text,'Посмотреть «Маяк»');

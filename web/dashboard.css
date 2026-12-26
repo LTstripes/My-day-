@@ -291,6 +291,8 @@ button:disabled { cursor:not-allowed }
 #shopping article[data-stage="#заказано"] small { color:var(--blue) }
 #shopping article[data-stage="#отложено"] small { color:var(--amber) }
 #shopping h3 { margin:0; line-height:1.4; font-size:1.14rem }
+#shopping h3 a { font:inherit }
+#shopping article:focus { outline:2px solid var(--green); outline-offset:3px }
 #shopping article p { color:var(--ink); font-size:.9375rem }
 #shopping .shops { gap:6px 13px }
 #shopping .shops a { font-size:.92rem; color:var(--ink); font-weight:500; text-decoration:underline; text-underline-offset:3px }

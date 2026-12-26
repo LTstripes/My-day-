@@ -10,7 +10,8 @@ export const stages = new Map([
 ]);
 const boundary = /^## Как помогать с покупками[ \t]*$/u;
 const tag = / (#[а-яё_]+)$/u;
-const end = /(?:[ \t]+<!-- cover: [^<>]* -->)?[ \t]*$/;
+// Leave inline comments, the image and the Markdown hard break exactly where they were.
+const end = /(?:[ \t]+(?:<!--[^<>]*-->|%%[^%]*%%))*[ \t]*$/;
 const bullet = /^[-*+] +(?:\[([ xX])\] +)?/;
 const key = text => text.normalize('NFC').toLowerCase().replaceAll('ё','е').replace(/\s+/g,' ').trim();
 const plain = text => text.replace(/\*\*|(?<!\S)_(?=\S)|(?<=\S)_(?!\p{L})/gu, '').trim();
@@ -27,7 +28,7 @@ function itemText(text) {
       links.push({name, href:url.href});
       return label || '';
     });
-  return {text:plain(title).replace(/\s+или\s+(?=или|#|$)/g, ' ').trim() || links[0]?.name, links};
+  return {text:plain(title).replace(/(?:\s+или)+(?=\s*(?:#|$))/g, '').trim() || links[0]?.name, links};
 }
 
 // The list is ordinary Markdown. Stop before the instructions even if they contain examples.
@@ -42,22 +43,24 @@ export function parseShopping(content) {
       if (at !== undefined) throw new Error('В списке два раздела «Как помогать с покупками». Проверь заметку.');
       at = lineIndex;
     }
-    if (at !== undefined) continue;
+    if (at !== undefined || /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(text)) continue;
     const start = bullet.exec(raw);
     if (!start || !text.startsWith(start[0])) continue;
     const body = raw.slice(start[0].length).replace(end,'');
+    // A partial or embedded comment can hide a tag or even the rest of this line.
+    if (body !== text.slice(start[0].length).trimEnd()) continue;
     const suffix = tag.exec(body)?.[1];
     const label = stages.has(suffix) ? suffix : '';
     const stage = start[1]?.toLowerCase() === 'x' ? '#куплено' : label;
-    const value = text.slice(start[0].length).trimEnd();
-    const {text:description, links} = itemText(label ? value.slice(0,-label.length) : value);
+    const clean = label ? body.slice(0,-label.length).trimEnd() : body;
+    const {text:description, links} = itemText(clean);
     if (!description) continue;
-    const release = /^\[([^\]]+)\]\(https:\/\/[^\s)]+\) · (.+) · (?:\d\d\.)?\d\d\.\d{4}$/.exec(value.replace(/ #[а-яё_]+$/u,''));
+    const release = /^\[([^\]]+)\]\(https:\/\/[^\s)]+\) · (.+) · (?:\d\d\.)?\d\d\.\d{4}$/.exec(clean);
     const title = release?.[1] || description.split(/\s+\(~|,\s+(?=.{48})/u)[0];
     const type = release?.[2] || '';
     const category = type.startsWith('Книг') ? 'Книги' :
       /винил|(?:\d+x?)?LP\b|OST\b/iu.test(type || title) ? 'Винил' : type ? 'Кино и сериалы' : 'Покупки';
-    rows.push({lineIndex, raw, title, stage, label, category, links, cover:coverUrl(raw),
+    rows.push({lineIndex, raw, title, stage, label, category, links, cover:coverUrl(raw), release:Boolean(release),
       detail:description.slice(title.length).replace(/^[ ,·]+/, '')});
   }
   if (at === undefined) throw new Error('Выбери Список.md с разделом «Как помогать с покупками».');
@@ -66,12 +69,14 @@ export function parseShopping(content) {
 
 export function listed(rows, release) {
   return rows.find(row => key(row.title) === key(release.title) &&
-    (row.category === release.category || !row.detail || row.links.some(link => link.href === release.link)));
+    (row.release ? row.category === release.category :
+      !row.links.length || row.links.some(link => link.href === new URL(release.link).href)));
 }
 
 export function changeShopping(content, {row, mark}) {
   const {rows, at} = parseShopping(content);
-  const lines = content.split(/(\r\n|[\r\n])/);
+  const bom = content.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const lines = content.slice(bom.length).split(/(\r\n|[\r\n])/);
   if (mark === 'add') {
     if (listed(rows, row)) return content;
     const newline = lines[1] || '\n';
@@ -87,13 +92,13 @@ export function changeShopping(content, {row, mark}) {
     let line = lines[index];
     if (item.label) line = line.replace(end, '').slice(0,-item.label.length-1) + line.match(end)[0];
     let suffix = mark;
-    if (/^\uFEFF?[-*+] +\[[ xX]\] /.test(line)) {
+    if (/^[-*+] +\[[ xX]\] /.test(line)) {
       line = line.replace(/\[[ xX]\]/, mark === '#куплено' ? '[x]' : '[ ]');
       if (mark === '#куплено') suffix = '';
     }
     lines[index] = suffix ? line.replace(end, tail => ' ' + suffix + tail) : line;
   }
-  const next = lines.join('');
+  const next = bom + lines.join('');
   const result = parseShopping(next).rows;
   if (mark === 'add' ? result.length !== rows.length + 1 || !listed(result, row) :
     !result.some(item => item.lineIndex === row.lineIndex && item.stage === mark && item.title === row.title)) {

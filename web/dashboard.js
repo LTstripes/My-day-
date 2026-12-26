@@ -176,7 +176,7 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
     const data = shoppingSource();
     for (const [button, row] of purchaseButtons) {
       const existing = data && listed(data.rows, row);
-      const saving = shoppingPending.has(row.title);
+      const saving = shoppingPending.has(row.category + ':' + row.title);
       button.textContent = saving ? 'Добавляю…' : existing ? 'В покупках →' : 'Купить';
       button.title = existing ? 'Открыть покупки' : !data ? 'Подключить список покупок' :
         !data.canEdit ? 'Список доступен только для чтения' : 'Добавить в Список.md без заказа';
@@ -211,16 +211,19 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
     panel.replaceChildren();
     if (!data.canEdit) panel.append(element('p','Список доступен только для чтения.'));
     if (!rows.length) panel.append(element('p', search ? 'Совпадений нет.' : 'Здесь пока нет покупок.'));
-    if (rows.some(row => row.stage === '#ищу_в_москве')) {
-      panel.append(element('p', '«Искать в Москве» откроет Яндекс с названием покупки. Наличие автоматически не проверяется.'));
+    if (shoppingFilter === '#ищу_в_москве' && rows.length) {
+      panel.append(element('p', 'По нажатию «Искать в Москве» откроется Яндекс с названием покупки. Сайт сам не проверяет наличие.'));
     }
     panel.append(grid);
     for (const row of rows) {
       const item = element('article','');
       item.dataset.category = row.category;
       item.dataset.stage = row.stage;
+      item.dataset.purchase = row.lineIndex;
+      item.tabIndex = -1;
       addCover(item, row);
-      item.append(element('small', stages.get(row.stage)), element('h3',row.title));
+      const heading = element('h3', row.title);
+      item.append(element('small', stages.get(row.stage)), heading);
       if (row.detail) item.append(element('p',row.detail));
       const links = element('div','');
       links.className = 'shops';
@@ -230,12 +233,14 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
       }
       for (const target of targets) {
         const link = element('a',target.name + ' ↗');
+        if (target.name === 'Искать в Москве') link.title = 'Искать эту покупку в Яндексе';
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         link.href = target.href;
-        links.append(link);
+        if (target.name === row.title) heading.replaceChildren(link);
+        else links.append(link);
       }
-      if (targets.length) item.append(links);
+      if (links.children.length) item.append(links);
       const actions = element('div','');
       if (data.canEdit) {
         const select = element('select','');
@@ -266,6 +271,7 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
   function renderShopping(selected, panel) {
     const note = selected[0], data = shoppingSource();
     $('shopping-toolbar').hidden = !data;
+    if (!data) $('shopping-filters').replaceChildren();
     $('shopping-status').textContent = '';
     const footer = $('shopping-source');
     footer.replaceChildren();
@@ -365,25 +371,24 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
         plan.className = 'plan-release';
         plan.setAttribute('aria-describedby', 'release-help');
         buttons.append(plan);
-        if (editable || shoppingSource()) {
-          const buy = element('button', 'Купить');
-          buy.setAttribute('aria-describedby', 'release-help');
-          purchaseButtons.set(buy, row);
-          buy.onclick = () => {
-            const data = shoppingSource();
-            if (!data || listed(data.rows, row)) {
-              if (data) {
-                shoppingFilter = listed(data.rows, row).stage;
-                $('shopping-search').value = row.title;
-                displayShopping();
-              }
-              navigate('#shopping');
-              return;
-            }
-            changeCard({id:data.snapshot.meta.id, snapshot:data.snapshot, row}, 'add');
-          };
-          buttons.prepend(buy);
-        }
+        const buy = element('button', 'Купить');
+        buy.className = 'buy';
+        buy.setAttribute('aria-describedby', 'release-help');
+        purchaseButtons.set(buy, row);
+        buy.onclick = () => {
+          const data = shoppingSource();
+          if (!data) return navigate('#shopping');
+          const existing = listed(data.rows, row);
+          if (!existing) return changeCard({id:data.snapshot.meta.id, snapshot:data.snapshot, row}, 'add');
+          shoppingFilter = existing.stage === '#куплено' ? existing.stage : 'active';
+          $('shopping-search').value = '';
+          displayShopping();
+          navigate('#shopping');
+          const target = $('shopping').querySelector('[data-purchase="' + existing.lineIndex + '"]');
+          target.focus({preventScroll:true});
+          target.scrollIntoView({block:'center'});
+        };
+        buttons.prepend(buy);
         if (editable) {
           const wish = row.mark === WISH;
           const toggle = action(row, wish ? '' : WISH, wish ? '♥ В хотелках' : '♡ Хочу');
