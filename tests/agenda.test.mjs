@@ -292,6 +292,41 @@ test('personal opt-in reconnects calendar in a new tab and respects a partial gr
   assert.deepEqual(calls,['GET']);
 });
 
+test('a brief outage restores the calendar and Drive, limits do not prompt and a denied grant stays disconnected', async t => {
+  const {ctx,page,state,tasks} = await setup(t);
+  let refusal, reads = 0;
+  await ctx.route('https://www.googleapis.com/calendar/v3/**', route => {
+    const headers = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET, OPTIONS'};
+    if (route.request().method() === 'OPTIONS') return route.fulfill({status:204,headers});
+    reads++;
+    if (refusal) return route.fulfill({headers,status:403,json:{error:{errors:[{reason:refusal}]}}});
+    return route.fulfill({headers,json:{items:[{summary:'Событие ' + reads, start:{date:'2026-12-19'}, end:{date:'2026-12-20'}}]}});
+  });
+  await page.locator('#calendar-connect').click();
+  const event = page.locator('.appointment');
+  await event.filter({hasText:'Событие 1'}).waitFor();
+  const prompts = await page.evaluate(() => gis.prompts);
+  await ctx.setOffline(true);
+  await page.locator('#calendar-status').filter({hasText:'Нет сети'}).waitFor();
+  assert.equal(await event.count(),0);
+  tasks.text = '- Новая строка\n';
+  tasks.version++;
+  await ctx.setOffline(false);
+  await event.filter({hasText:'Событие 2'}).waitFor();
+  await page.locator('#today-tasks').getByText('Новая строка').waitFor();
+  refusal = 'rateLimitExceeded';
+  await page.locator('#calendar-connect').click();
+  await page.locator('#calendar-status').filter({hasText:'Повторю'}).waitFor();
+  refusal = null;
+  await event.filter({hasText:'Событие 4'}).waitFor({timeout:8500});
+  assert.deepEqual(await page.evaluate(() => gis.prompts),prompts);
+  refusal = 'insufficientPermissions';
+  await page.locator('#calendar-connect').click();
+  await page.locator('#calendar-status').filter({hasText:'не разрешил'}).waitFor();
+  assert.equal(await page.locator('#calendar-connect').textContent(),'Подключить Google Календарь');
+  assert.equal(state.patches,0);
+});
+
 test('calendar is optional, reads only the visible week and clears events on logout', async t => {
   const {ctx,page,go} = await setup(t);
   const calls = [];

@@ -98,7 +98,8 @@ test('attention filters locally, keeps the chosen group across refresh and midni
   state.files.set('east', {name:'Маршрут.md', text:text('2026-11-26'), version:1});
   const page = await openAttentionPage(ctx, open);
   page.setDefaultTimeout(6500);
-  await page.clock.setFixedTime(new Date('2026-11-26T15:00:00Z'));
+  // Cross midnight in Moscow within the same one-hour Drive grant.
+  await page.clock.setFixedTime(new Date('2026-11-26T20:55:00Z'));
   await firstFile(page, true);
   for (const id of ['east', 'west']) {
     await page.evaluate(id => { pickTest.id = id; }, id);
@@ -135,7 +136,7 @@ test('attention filters locally, keeps the chosen group across refresh and midni
   await empty.filter({hasText:'Сегодня'}).waitFor();
   assert.equal(await filter.inputValue(), 'today');
   requests = state.calls.length;
-  await page.clock.setFixedTime(new Date('2026-11-27T15:00:00Z'));
+  await page.clock.setFixedTime(new Date('2026-11-26T21:05:00Z'));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   assert.deepEqual(await ids(), ['east']);
   assert(await empty.isHidden());
@@ -147,6 +148,9 @@ test('attention filters locally, keeps the chosen group across refresh and midni
   await panel.waitFor({state:'hidden'});
   assert.equal(await filter.inputValue(), 'overdue');
   await ctx.setOffline(false);
+  await panel.locator('button[data-file-id="west"]').waitFor();
+  assert.equal(await filter.inputValue(), 'overdue');
+  assert.deepEqual(await ids(), ['west']);
   await page.locator('#disconnect').click();
   await panel.waitFor({state:'hidden'});
   assert.equal(await filter.inputValue(), '');

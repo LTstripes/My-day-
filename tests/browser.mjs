@@ -18,7 +18,8 @@ function fakeIdentity() {
   window.gis = {prompts: [], grant: true, lifetime: 3600};
   window.google.accounts = {oauth2: {
     hasGrantedAllScopes: (response, scope) => response.scope.split(' ').includes(scope),
-    initTokenClient: config => ({requestAccessToken: ({prompt,scope = config.scope}) => {
+    initTokenClient: config => ({requestAccessToken: ({prompt,scope = config.scope,login_hint}) => {
+      gis.hint = login_hint;
       gis.requested = scope;
       gis.prompts.push(prompt);
       if (gis.cancel) return config.error_callback({type: 'popup_closed'});
@@ -100,6 +101,12 @@ export async function fixture(browser, t, contextOptions = {}, liveWorker = fals
     if (state.offline || file?.offline) return route.abort();
     const refusal = state.refusal ?? file?.refusal;
     if (refusal) return route.fulfill({status: refusal.status, headers, json: {error: {errors: [{reason: refusal.reason}]}}});
+    if (url.pathname === '/drive/v3/about') {
+      assert.equal(req.method(), 'GET');
+      assert.equal(url.searchParams.get('fields'), 'user(emailAddress)');
+      state.aboutReads = (state.aboutReads ?? 0) + 1;
+      return route.fulfill({headers, json:{user:{emailAddress:state.email}}});
+    }
     if (url.pathname === '/drive/v3/files' && state.listPage) {
       assert.equal(req.method(), 'GET');
       assert.match(url.searchParams.get('q'), /trashed = false/);

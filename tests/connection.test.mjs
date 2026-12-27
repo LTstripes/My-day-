@@ -40,6 +40,52 @@ test('personal device restores a not-yet-sent draft and reads the external chang
   assert.equal(state.patches, 0);
 });
 
+test('only an opted-in personal account supplies a hint, logout and manual deselection remove it', async t => {
+  const {open, state} = await fixture(browser, t);
+  const page = await open();
+  const remember = page.locator('#remember-account');
+  assert(!await remember.isVisible());
+  await firstFile(page, true);
+  assert.equal(state.aboutReads, undefined);
+  await remember.click();
+  await notice(page, 'без быстрого входа');
+  assert.equal((await saved(page)).loginHint, undefined);
+  state.refusal = {status:403,reason:'insufficientPermissions'};
+  await remember.click();
+  await notice(page,'HTTP 403');
+  assert(await page.locator('#connect').isEnabled());
+  state.refusal = null;
+  await page.locator('#connect').click();
+  await notice(page,'актуальное содержимое');
+  assert.equal(await page.evaluate(() => gis.prompts.at(-1)), 'consent');
+  state.email = 'example@my-day.test';
+  await remember.click();
+  await page.locator('#account-hint').filter({hasText:state.email}).waitFor();
+  assert.equal((await saved(page)).loginHint, state.email);
+  assert.equal(state.aboutReads,2);
+  const next = await open();
+  await next.locator('#connect').click();
+  await notice(next,'актуальное содержимое');
+  assert.deepEqual(await next.evaluate(() => [gis.hint, gis.prompts, gis.requested]),
+    [state.email, [''], 'https://www.googleapis.com/auth/drive.file']);
+  assert.equal(state.aboutReads,2);
+  await next.locator('#remember-account').uncheck();
+  assert.equal((await saved(next)).loginHint,undefined);
+  await next.locator('#remember-account').click();
+  await next.locator('#account-hint').filter({hasText:state.email}).waitFor();
+  await next.locator('#disconnect').click();
+  assert.equal((await saved(next)).loginHint,undefined);
+  await next.locator('#connect').click();
+  await notice(next,'актуальное содержимое');
+  assert.deepEqual(await next.evaluate(() => [gis.hint,gis.prompts.at(-1)]), [undefined,'select_account']);
+  await next.locator('#remember-account').click();
+  await next.locator('#account-hint').filter({hasText:state.email}).waitFor();
+  await next.locator('#remember').uncheck();
+  assert(!await next.locator('#remember-account').isVisible());
+  assert.equal(await saved(next),null);
+  assert.equal(state.patches,0);
+});
+
 test('offline and lost PUT response keep the same operation across reload and prevent duplicate writes', async t => {
   const {open, state} = await fixture(browser, t);
   const page = await open();

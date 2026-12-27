@@ -36,7 +36,7 @@ export function initCalendar(clientId, render) {
       lastRead.toLocaleDateString('ru-RU', {day:'numeric',month:'short'}) + ', ';
     return 'Основной календарь · ' + date + time.format(lastRead);
   }
-  let token, until, expiry, attempt, pending, week = '', enabled = false;
+  let token, until, expiry, attempt, pending, retry, week = '', enabled = false;
 
   function controls(available) {
     enabled = available;
@@ -46,9 +46,8 @@ export function initCalendar(clientId, render) {
     off.hidden = !token && !attempt;
   }
 
-  function reset(message = 'Календарь не подключён · только чтение') {
-    clearTimeout(expiry);
-    lastRead = token = until = attempt = null;
+  function pause(message) {
+    clearTimeout(retry);
     pending?.abort();
     pending = null;
     state.textContent = message;
@@ -56,8 +55,21 @@ export function initCalendar(clientId, render) {
     controls(enabled);
   }
 
-  async function refresh() {
+  function reset(message = 'Календарь не подключён · только чтение') {
+    clearTimeout(expiry);
+    lastRead = token = until = attempt = null;
+    pause(message);
+  }
+
+  function offline() {
+    if (token) pause('Нет сети. Обновлю календарь, когда появится связь.');
+  }
+
+  async function refresh(canRetry = true) {
     if (!token || !week) return;
+    if (Date.now() >= until) return reset('Подключи календарь снова.');
+    if (!navigator.onLine) return offline();
+    clearTimeout(retry);
     pending?.abort();
     const controller = pending = new AbortController();
     controls(enabled);
@@ -75,6 +87,17 @@ export function initCalendar(clientId, render) {
           signal:AbortSignal.any([controller.signal, AbortSignal.timeout(18000)])
         });
         if (controller !== pending) return;
+        if (response.status === 403 || response.status === 429) {
+          const error = (await response.json().catch(() => null))?.error;
+          if (controller !== pending) return;
+          if (response.status === 429 || error?.errors?.some(item =>
+              ['rateLimitExceeded','userRateLimitExceeded','quotaExceeded'].includes(item?.reason))) {
+            pause('Google временно ограничил запросы к календарю. ' +
+              (canRetry ? 'Повторю через несколько секунд.' : 'Обнови календарь позже.'));
+            if (canRetry) retry = setTimeout(() => refresh(false), 5000);
+            return;
+          }
+        }
         if (response.status === 401 || response.status === 403) {
           reset(response.status === 403 ? 'Google не разрешил чтение календаря. Проверь доступ и Calendar API.' :
             'Сеанс календаря завершён. Подключи его снова.');
@@ -137,7 +160,7 @@ export function initCalendar(clientId, render) {
   };
   off.onclick = () => reset();
   return {
-    scope, controls, reset, refresh, resume,
+    scope, controls, reset, offline, refresh, resume,
     forReload: () => token && until > Date.now() ? {token, until} : null,
     setWeek(iso) {
       if (week === iso) return;

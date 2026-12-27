@@ -2,7 +2,7 @@ import {initDashboard} from './dashboard.js?v=0.43.0';
 import {markRelease, parseRadar, RADAR, releaseTask, WISH} from './radar.js?v=0.43.0';
 import {parseShopping, saveShopping, SHOPPING, stages} from './shopping.js?v=0.43.0';
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.41.0';
-import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validPickerKey, validProject, withoutSource} from './device.js?v=0.43.0';
+import {DEVICE_KEY, LEGACY_DRAFT, newDevice, preferredFile, readDevice, readDraft, validId, validLoginHint, validPickerKey, validProject, withoutSource} from './device.js?v=0.44.0';
 import {driveError, markdownSnapshot, planSnapshot, saveDraft, snapshot} from './drive.js?v=0.42.1';
 import {initReturnLink} from './return-link.js?v=0.20.0';
 import {initNoteReader} from './note-reader.js?v=0.41.0';
@@ -10,7 +10,7 @@ import {saveAttention, saveView} from './save-view.js?v=0.41.0';
 import {attentionDate, initAttention} from './attention.js?v=0.42.0';
 import {addTask, completeTask, reopenTask, updateTask} from './complete-task.js?v=0.42.1';
 import {firstPlanAction, insertTask, noteList, activeIdeas} from './today.js?v=0.41.0';
-import {initSchedule, clearDay, dayFileFailed, readingTasks, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.42.0';
+import {initSchedule, clearDay, dayFileFailed, readingTasks, onTaskCompletion, onTaskSourceChange, setTaskActionsEnabled, showDayFile, syncDaySources, taskSource, updateDayDate} from './day-view.js?v=0.44.0';
 import {initTaskEntry, initThoughtTransfer} from './task-entry.js?v=0.34.0';
 import {initNoteSearch} from './search-view.js?v=0.41.0';
 import {buildHandoffHistory} from './handoff.js?v=0.30.0';
@@ -900,6 +900,9 @@ function syncFields() {
   $('setup').open = !device.pickerKey;
   $('thought').value = device.draft?.text ?? '';
 }
+function returningUser() {
+  return Boolean(hasConnected || device.activeId || device.plan || device.readerId || device.notes?.length || device.loginHint);
+}
 function sourcesFor(device) {
   const files = new Map(device.fileIds.map(id => [id, {id, name: device.noteNames[id], note: true, plan: false}]));
   for (const {id, name} of device.plans ?? (device.plan ? [device.plan] : [])) {
@@ -1043,13 +1046,21 @@ function controls() {
   $('handoff-back').disabled = $('handoff-show-source').disabled = $('handoff-show-answer').disabled = locked || !connected;
   $('handoff-open').disabled = $('handoff-copy').disabled = locked || !connected || !handoff?.record?.command;
   $('remember').disabled = locked;
+  $('account-option').hidden = !personal;
+  $('remember-account').checked = personal && Boolean(device.loginHint);
+  $('remember-account').disabled = !personal || locked || storageFault || (!device.loginHint && (!connected || !navigator.onLine));
+  $('account-hint').textContent = !personal ? '' : device.loginHint ?
+    device.loginHint + ' · Сними флажок, чтобы забыть адрес и в следующий раз выбрать аккаунт.' :
+    busy === 'account' ? 'Получаю адрес аккаунта…' : connected ?
+    'Браузер сохранит адрес почты и подскажет его Google при следующем входе.' :
+    'Сначала подключи Drive, затем здесь можно запомнить адрес аккаунта.';
   $('key').disabled = $('project').disabled = locked;
   $('connect').disabled = locked || !client || connected;
   $('drive-until').textContent = connected ? 'Доступ до ' +
     new Date(session.until).toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'}) : '';
   $('connect').toggleAttribute('data-connected', connected);
   $('connect').textContent = awaitingLogin ? 'Ожидаем вход в Google…' : connected ? 'Google Drive подключён' :
-    (hasConnected || device.activeId || device.plan || device.readerId || device.notes?.length ? 'Подключиться снова' : 'Подключить Google Drive');
+    (returningUser() ? 'Подключиться снова' : 'Подключить Google Drive');
   $('disconnect').disabled = editingLocked || !session;
   $('forget').disabled = editingLocked;
   sourceControls();
@@ -1404,7 +1415,7 @@ function connected(response) {
   }
   startSession(response.access_token, Date.now() + usable);
   if (calendarRequested) {
-    if (google.accounts.oauth2.hasGrantedAllScopes(response, schedule.scope) && navigator.onLine) {
+    if (google.accounts.oauth2.hasGrantedAllScopes(response, schedule.scope)) {
       schedule.resume({token:session.token, until:session.until});
     } else {
       schedule.reset('События не загружены. Подключи календарь отдельно.');
@@ -1469,10 +1480,12 @@ $('connect').onclick = () => {
   awaitingLogin = withCalendar ? 'both' : 'drive';
   status('Заверши вход в окне Google.');
   controls();
-  const prompt = promptNext ?? (personal && (device.activeId || device.plan) ? '' : 'select_account');
+  const prompt = promptNext ?? (personal && !storageFault && returningUser() ? '' : 'select_account');
   promptNext = null;
   const scope = withCalendar ? SCOPE + ' ' + schedule.scope : SCOPE;
-  try { client.requestAccessToken({prompt, scope, include_granted_scopes:false}); }
+  const options = {prompt, scope, include_granted_scopes:false};
+  if (personal && !storageFault && device.loginHint && prompt !== 'select_account') options.login_hint = device.loginHint;
+  try { client.requestAccessToken(options); }
   catch (error) { awaitingLogin = false; fail(error); controls(); }
 };
 function resetTab() {
@@ -1494,12 +1507,41 @@ $('disconnect').onclick = () => {
   if (personal) {
     endSession();
     promptNext = 'select_account';
+    delete device.loginHint;
     device.connectionEpoch = crypto.randomUUID();
     persist();
   }
   else resetTab();
   status(personal ? 'Отключено. Настройки и черновик доступны на этом устройстве.' : 'Отключено. Данные этого сеанса очищены.');
   controls();
+};
+$('remember-account').onchange = () => {
+  if (!personal || storageFault) return;
+  if (!$('remember-account').checked) {
+    const previous = device.loginHint;
+    delete device.loginHint;
+    if (!persist()) device.loginHint = previous;
+    else promptNext = 'select_account';
+    controls();
+    return;
+  }
+  // The address only guides Google's account chooser. It never grants access.
+  run(async () => {
+    const current = session;
+    if (!current) return;
+    let address;
+    try {
+      const response = await request('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
+      address = (await response.json()).user?.emailAddress;
+    } catch (error) {
+      if (error.access === 'expired' || error.access === 'consent') throw error;
+    }
+    if (session !== current || !personal || storageFault || Date.now() >= current.until) return;
+    if (!validLoginHint(address)) throw new Error('Не удалось узнать адрес аккаунта. Можно продолжить без быстрого входа.');
+    device.loginHint = address;
+    if (!persist()) delete device.loginHint;
+    else promptNext = null;
+  }, 'account');
 };
 function rememberCalendar(enabled) {
   if (!personal || Boolean(device.calendarOnLogin) === enabled) return;
@@ -1522,6 +1564,7 @@ $('remember').onchange = () => {
       localStorage.removeItem(DEVICE_KEY);
       stored = null;
       delete device.calendarOnLogin;
+      delete device.loginHint;
       personal = false;
       storageWarning();
       status('Локальная копия удалена. До закрытия вкладки можно продолжать работу.');
@@ -2369,7 +2412,7 @@ window.addEventListener('pagehide', event => {
   } catch { /* Browser storage may have been disabled since connection. */ }
 });
 window.addEventListener('offline', () => {
-  schedule.reset('Нет сети. Подключи календарь после восстановления связи.');
+  schedule.offline();
   networkChanged = true;
   cardWrites.clear();
   for (const id of dayIds().filter(Boolean)) dayFileFailed(id, new TypeError(), 'Нет сети. После подключения обнови обзор.');
@@ -2382,8 +2425,12 @@ window.addEventListener('offline', () => {
   else setHandoff(null);
 });
 window.addEventListener('online', () => {
+  if (session && Date.now() >= session.until) return expire();
   controls();
-  checkOnReturn();
+  if (!session || storageFault) return;
+  schedule.refresh();
+  if (busy) refreshAfterBusy = true;
+  else run(readOnConnect);
 });
 
 restore();
@@ -2402,7 +2449,7 @@ if (attempt) {
       if (grant?.token && grant.until > Date.now() && personal && !storageFault &&
           device.connectionEpoch === epoch && localStorage.getItem(DEVICE_KEY) === stored) {
         startSession(grant.token, grant.until);
-        if (navigator.onLine) schedule.resume(grant.calendar);
+        schedule.resume(grant.calendar);
         return;
       }
     } catch { /* Fall back to an explicit connection. */ }

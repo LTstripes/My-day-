@@ -8,6 +8,7 @@ export const DEFAULT_PROJECT = '327713401108';
 export const validPickerKey = value => typeof value === 'string' && /^AIza[A-Za-z0-9_-]{35}$/.test(value);
 export const validProject = value => typeof value === 'string' && /^\d{1,20}$/.test(value);
 export const validId = value => typeof value === 'string' && /^[\w-]{1,256}$/.test(value);
+export const validLoginHint = value => typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value);
 export const validMarkdownName = value => typeof value === 'string' && /\.md$/i.test(value);
 
 export function newDevice() {
@@ -84,6 +85,7 @@ function normalizeDevice(saved) {
     device.connectionEpoch = saved.connectionEpoch;
   }
   if (saved.calendarOnLogin === true) device.calendarOnLogin = true;
+  if (validLoginHint(saved.loginHint)) device.loginHint = saved.loginHint;
   if (validPickerKey(saved.pickerKey)) device.pickerKey = saved.pickerKey;
   if (validProject(saved.project)) device.project = saved.project;
   const plans = markdownSources(saved.plans);
