@@ -1534,7 +1534,7 @@ $('remember-account').onchange = () => {
       const response = await request('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
       address = (await response.json()).user?.emailAddress;
     } catch (error) {
-      if (error.access === 'expired') throw error;
+      if (error.access === 'expired' || error.access === 'consent') throw error;
     }
     if (session !== current || !personal || storageFault || Date.now() >= current.until) return;
     if (!validLoginHint(address)) throw new Error('Не удалось узнать адрес аккаунта. Можно продолжить без быстрого входа.');

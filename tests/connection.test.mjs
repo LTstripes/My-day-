@@ -50,6 +50,14 @@ test('only an opted-in personal account supplies a hint, logout and manual desel
   await remember.click();
   await notice(page, 'без быстрого входа');
   assert.equal((await saved(page)).loginHint, undefined);
+  state.refusal = {status:403,reason:'insufficientPermissions'};
+  await remember.click();
+  await notice(page,'HTTP 403');
+  assert(await page.locator('#connect').isEnabled());
+  state.refusal = null;
+  await page.locator('#connect').click();
+  await notice(page,'актуальное содержимое');
+  assert.equal(await page.evaluate(() => gis.prompts.at(-1)), 'consent');
   state.email = 'example@my-day.test';
   await remember.click();
   await page.locator('#account-hint').filter({hasText:state.email}).waitFor();
