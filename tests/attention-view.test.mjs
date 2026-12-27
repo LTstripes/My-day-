@@ -148,7 +148,7 @@ test('attention filters locally, keeps the chosen group across refresh and midni
   await panel.waitFor({state:'hidden'});
   assert.equal(await filter.inputValue(), 'overdue');
   await ctx.setOffline(false);
-  await panel.waitFor({state:'visible'});
+  await panel.locator('button[data-file-id="west"]').waitFor();
   assert.equal(await filter.inputValue(), 'overdue');
   assert.deepEqual(await ids(), ['west']);
   await page.locator('#disconnect').click();
