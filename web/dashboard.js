@@ -1,4 +1,4 @@
-import {plainSummary, contentLines, firstPlanAction, activeIdeas, validDate} from './today.js?v=0.41.0';
+import {plainSummary, contentLines, noteList, firstPlanAction, activeIdeas, validDate} from './today.js?v=0.44.1';
 import {addCover, markLabel, marks, parseRadar, RADAR, releaseCard, WISH} from './radar.js?v=0.43.0';
 import {listed, parseShopping, SHOPPING, stages} from './shopping.js?v=0.43.0';
 
@@ -130,6 +130,14 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
     }
   }
   let sources = [], pickDisabled = true, openDisabled = true;
+  const waiting = $('coddy-waiting');
+  const journals = new Map();
+  function renderQuestions() {
+    const [id, count] = journals.size === 1 ? journals.entries().next().value : [];
+    waiting.hidden = !count;
+    waiting.dataset.noteId = count ? id : '';
+    waiting.querySelector('strong').textContent = count || '';
+  }
   const buttons = document.querySelectorAll('[data-section]');
   for (const button of buttons) button.onclick = () => pick(button.dataset.section);
 
@@ -148,6 +156,7 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
     marksEnabled = allowMarks;
     pickDisabled = noPick;
     openDisabled = noOpen;
+    waiting.disabled = noOpen;
     for (const button of buttons) button.disabled = noPick;
     for (const button of document.querySelectorAll('[data-cards] button, #radar-sources button')) button.disabled = noOpen;
     for (const button of document.querySelectorAll('#radar-sources .detach')) button.disabled = noOpen || pending.size > 0;
@@ -527,6 +536,10 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
     },
     snapshot(id) { return cards.get(id)?.radar?.snapshot ?? cards.get(id)?.shopping?.snapshot; },
     sources(notes) {
+      for (const id of journals.keys()) {
+        if (!notes.some(note => note.id === id && note.name === 'Tasks.md')) journals.delete(id);
+      }
+      renderQuestions();
       const next = notes.filter(note => note.section);
       let undoChanged = false;
       for (const [id, note] of removed) {
@@ -544,6 +557,15 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
       Object.keys(hints).forEach(render);
     },
     show(meta, content) {
+      if (meta.name === 'Tasks.md') {
+        // Only a selected note with both journal sections can trigger the shortcut.
+        const groups = noteList(content, {includeEmptyHeadings:true});
+        const questions = groups.find(group => group.heading === 'Жду Никиту');
+        if (questions && groups.some(group => group.heading === 'Кодди обещала')) {
+          journals.set(meta.id, questions.items.filter(item => item.kind !== 'done' && !/^Пока нет[.!…]?$/iu.test(item.text)).length);
+        } else journals.delete(meta.id);
+        renderQuestions();
+      }
       const note = sources.find(n => n.id === meta.id && n.name === meta.name);
       if (!note) return;
       const radar = note.section === 'projects' && note.name === RADAR;
@@ -560,6 +582,7 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
       render(note.section);
     },
     remove(id, error) {
+      if (journals.delete(id)) renderQuestions();
       const note = sources.find(n => n.id === id);
       if (!note) return;
       const message = error?.access === 'file' ? 'Нет доступа к файлу. Проверь доступ в Drive или выбери файл заново.' :
@@ -568,6 +591,8 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
       render(note.section);
     },
     clear() {
+      journals.clear();
+      renderQuestions();
       planning = null;
       pending.clear();
       shoppingPending.clear();

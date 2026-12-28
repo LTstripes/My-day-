@@ -99,7 +99,7 @@ export function activeIdeas(markdown) {
     .filter(item => item.kind !== 'done').map(item => item.text);
 }
 
-export function noteList(markdown, {skipHistory = false} = {}) {
+export function noteList(markdown, {skipHistory = false, includeEmptyHeadings = false} = {}) {
   let historyDepth = 0;
   const groups = [];
   let group = {heading: '', items: []};
@@ -111,13 +111,14 @@ export function noteList(markdown, {skipHistory = false} = {}) {
       if (skipHistory && (!historyDepth || heading[1].length <= historyDepth)) {
         historyDepth = /^История(?: идей)?$/iu.test(group.heading.trim()) ? heading[1].length : 0;
       }
+      if (includeEmptyHeadings && !historyDepth) groups.push(group);
       continue;
     }
     if (historyDepth) continue;
     if (/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(text)) continue;
     const entry = listItem(text, true);
     if (!entry) continue;
-    if (!group.items.length) groups.push(group);
+    if (groups.at(-1) !== group) groups.push(group);
     group.items.push(entry);
   }
   return groups;

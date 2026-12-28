@@ -102,6 +102,56 @@ async function setup(t) {
   return {page, ctx, go, pick, tasks, state};
 }
 
+test('Today opens only unanswered Coddy questions in the selected journal and forgets stale counts', async t => {
+  const {page, state, go, pick} = await setup(t);
+  const prompt = page.locator('#today-tasks #coddy-waiting');
+  const journal = (rows, promises = '- Подготовлю макет') =>
+    '---\nmyday_view: list\n---\n## Жду Никиту\n' + rows + '\n## Кодди обещала\n' + promises;
+  const refresh = async () => {
+    await clickInMenu(page.locator('#today-refresh'));
+    await page.locator('#today-refresh:enabled').waitFor({state:'attached'});
+  };
+  await go('library');
+  const file = await pick('#reader-pick','journal','Tasks.md',journal('- Пока нет'));
+  file.canEdit = false;
+  await pick('#reader-pick','unrelated','Tasks.md','## Жду Никиту\n- Другой список');
+  await go('today');
+  assert.ok(await prompt.isHidden());
+  file.text = journal('- Какой цвет выбрать? <!-- coddy:demo-a 2027-01-10T09:05+03:00 -->\n- [ ] Печатать?\n- [x] Уже решено');
+  file.version++;
+  const reads = state.mediaReads.length;
+  await refresh();
+  await prompt.waitFor();
+  assert.equal(state.mediaReads.slice(reads).filter(id => id === 'journal').length,1);
+  assert.equal(await prompt.locator('strong').innerText(),'2');
+  assert.doesNotMatch(await prompt.innerText(),/цвет|Печатать/);
+  await page.setViewportSize({width:360,height:740});
+  const box = await prompt.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 360 && box.height >= 44);
+  file.text = journal('- Печатать?', '');
+  file.version++;
+  await prompt.press('Enter');
+  await page.locator('#reader-content:focus').getByText('Печатать?').waitFor();
+  assert.equal((await saved(page)).readerId,'journal');
+  const question = await page.locator('#reader-content li').first().boundingBox();
+  assert.ok(question.y >= 0 && question.y + question.height <= 740);
+  await page.locator('#reader-back').click();
+  await page.locator('#coddy-waiting:focus').waitFor();
+  assert.equal(await prompt.locator('strong').innerText(),'1');
+  file.text = journal('');
+  file.version++;
+  await refresh();
+  assert.ok(await prompt.isHidden());
+  file.text = journal('- Отправлять в печать?');
+  file.version++;
+  await refresh();
+  await prompt.waitFor();
+  file.refusal = {status:403,reason:'insufficientFilePermissions'};
+  await refresh();
+  assert.ok(await prompt.isHidden());
+  assert.equal(state.patches,0);
+});
+
 test('buy links a list by choice, keeps wishes independent, and plans a pickup without creating an order', async t => {
   const {page,ctx,state,go,pick,tasks} = await setup(t);
   await ctx.route('https://store.rhino.com/**', route => route.fulfill({contentType:'image/svg+xml',
