@@ -1,4 +1,4 @@
-import {initDashboard} from './dashboard.js?v=0.43.0';
+import {initDashboard} from './dashboard.js?v=0.44.1';
 import {markRelease, parseRadar, RADAR, releaseTask, WISH} from './radar.js?v=0.43.0';
 import {parseShopping, saveShopping, SHOPPING, stages} from './shopping.js?v=0.43.0';
 import {INBOX, NOW, readableNote, recordConflictMessage, recordDelivery, TASKS, TEST_FILE, writableNote} from './core.js?v=0.41.0';
@@ -1885,6 +1885,17 @@ function openContextReader(source, origin, fromSearch = false) {
   }
   return run(() => readReader(source.id, false, source.name), 'reader');
 }
+$('coddy-waiting').onclick = async ({currentTarget: button}) => {
+  const id = button.dataset.noteId;
+  const note = device.notes?.find(item => item.id === id);
+  const opened = await openContextReader(note, () => button.dataset.noteId === id ? button : null);
+  if (!opened || reader.opened()?.meta.id !== id || document.activeElement !== $('reader-title') ||
+      $('reader-back').hidden || location.hash !== '#note-reader') return;
+  const content = $('reader-content');
+  content.scrollTop = 0;
+  content.focus({preventScroll:true});
+  content.scrollIntoView({block:'center'});
+};
 $('today-plan-open').onclick = () => {
   const id = device.pinnedPlanId;
   openContextReader(device.plans?.find(plan => plan.id === id),

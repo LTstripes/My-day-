@@ -70,6 +70,12 @@ nav .i { width:18px; height:18px }
 #today-tasks .day-body li[data-kind=bullet] { padding-block:15px }
 #today-tasks .day-body li::marker,#agenda li::marker { color:var(--green) }
 #today-tasks .day-body li:last-child { border:0 }
+#coddy-waiting:not([hidden]) {
+  display:flex; align-items:center; gap:10px; min-height:48px; margin:8px 0; padding:10px 12px;
+  background:var(--lilac); color:var(--purple); border:0; border-radius:12px; font-weight:600; text-align:start
+}
+#coddy-waiting strong { margin-left:auto; padding:2px 7px; min-width:24px; text-align:center; font-size:.875rem; border-radius:20px; background:var(--purple); color:var(--lilac) }
+#coddy-waiting:enabled:hover span:first-of-type { text-decoration:underline }
 .task-check { min-height:34px }
 .task-check input { width:21px; height:21px }
 .day { min-width:0; padding:6px 0; background:none; gap:2px }
