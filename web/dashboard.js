@@ -1,4 +1,4 @@
-import {plainSummary, contentLines, noteList, firstPlanAction, activeIdeas, validDate} from './today.js?v=0.41.0';
+import {plainSummary, contentLines, noteList, firstPlanAction, activeIdeas, validDate} from './today.js?v=0.44.1';
 import {addCover, markLabel, marks, parseRadar, RADAR, releaseCard, WISH} from './radar.js?v=0.43.0';
 import {listed, parseShopping, SHOPPING, stages} from './shopping.js?v=0.43.0';
 
@@ -559,7 +559,7 @@ export function initDashboard({onView, pick, open, detach, restore, retry, planI
     show(meta, content) {
       if (meta.name === 'Tasks.md') {
         // Only a selected note with both journal sections can trigger the shortcut.
-        const groups = noteList(content);
+        const groups = noteList(content, {includeEmptyHeadings:true});
         const questions = groups.find(group => group.heading === 'Жду Никиту');
         if (questions && groups.some(group => group.heading === 'Кодди обещала')) {
           journals.set(meta.id, questions.items.filter(item => item.kind !== 'done' && !/^Пока нет[.!…]?$/iu.test(item.text)).length);

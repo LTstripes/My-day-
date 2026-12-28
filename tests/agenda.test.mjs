@@ -105,7 +105,8 @@ async function setup(t) {
 test('Today opens only unanswered Coddy questions in the selected journal and forgets stale counts', async t => {
   const {page, state, go, pick} = await setup(t);
   const prompt = page.locator('#today-tasks #coddy-waiting');
-  const journal = rows => '---\nmyday_view: list\n---\n## Жду Никиту\n' + rows + '\n## Кодди обещала\n- Подготовлю макет';
+  const journal = (rows, promises = '- Подготовлю макет') =>
+    '---\nmyday_view: list\n---\n## Жду Никиту\n' + rows + '\n## Кодди обещала\n' + promises;
   const refresh = async () => {
     await clickInMenu(page.locator('#today-refresh'));
     await page.locator('#today-refresh:enabled').waitFor({state:'attached'});
@@ -127,7 +128,7 @@ test('Today opens only unanswered Coddy questions in the selected journal and fo
   await page.setViewportSize({width:360,height:740});
   const box = await prompt.boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= 360 && box.height >= 44);
-  file.text = journal('- Печатать?');
+  file.text = journal('- Печатать?', '');
   file.version++;
   await prompt.press('Enter');
   await page.locator('#reader-content:focus').getByText('Печатать?').waitFor();
@@ -137,7 +138,7 @@ test('Today opens only unanswered Coddy questions in the selected journal and fo
   await page.locator('#reader-back').click();
   await page.locator('#coddy-waiting:focus').waitFor();
   assert.equal(await prompt.locator('strong').innerText(),'1');
-  file.text = journal('- Пока нет');
+  file.text = journal('');
   file.version++;
   await refresh();
   assert.ok(await prompt.isHidden());
